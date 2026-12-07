@@ -490,14 +490,18 @@ export default function Home() {
             <h2>Set list {setList.length}곡</h2>
             <div className="setlist-tools">
               <button type="button" onClick={copySet}>{copied ? "복사됨 ✓" : "텍스트로 복사"}</button>
-              <button type="button" onClick={() => saveSet(setList.slice(0, -1))}>마지막 곡 빼기</button>
               <button
                 type="button"
+                className="trash"
+                aria-label="Set list 모두 지우기"
+                title="모두 지우기"
                 onClick={() => {
                   if (confirm("Set list를 모두 지울까요?")) saveSet([]);
                 }}
               >
-                모두 지우기
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
+                </svg>
               </button>
             </div>
           </div>
@@ -519,6 +523,15 @@ export default function Home() {
                       {s.camelot ? ` · ${s.camelot}` : ""}
                     </span>
                   </span>
+                </button>
+                <button
+                  type="button"
+                  className="set-remove"
+                  aria-label={`${s.title} Set list에서 빼기`}
+                  title="빼기"
+                  onClick={() => saveSet(setList.filter((_, j) => j !== i))}
+                >
+                  ×
                 </button>
               </li>
             ))}
