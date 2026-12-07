@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { baseTitle, bpmMatch, camelot, isCoverVersion, isSameSong, keyScore, scoreSong, targetBpms } from "./match.ts";
 import type { Song } from "./types.ts";
 
+// 같은 가수 감점이 다른 테스트에 섞이지 않도록 곡마다 다른 가수를 기본값으로 준다
+let n = 0;
 const song = (o: Partial<Song>): Song => ({
-  id: "x", title: "t", artist: "a", bpm: 100, key: null, timeSig: "4/4",
+  id: "x", title: "t", artist: `a${n++}`, bpm: 100, key: null, timeSig: "4/4",
   danceability: 70, genres: [], ...o,
 });
 
@@ -120,4 +122,13 @@ test("버전만 다른 같은 곡 판별", () => {
   // 제목이 같아도 아티스트가 다르면 다른 곡
   assert.ok(!isSameSong(seed, { title: "Kill Bill", artist: "Shania Yan" }));
   assert.ok(!isSameSong(seed, { title: "Snooze", artist: "SZA" }));
+});
+
+test("같은 가수의 곡은 크게 감점, 피처링으로만 겹치면 그대로", () => {
+  const seed = song({ artist: "SZA" });
+  const other = scoreSong(seed, song({ artist: "Summer Walker" }), 3, true)!;
+  const same = scoreSong(seed, song({ artist: "SZA, Doja Cat" }), 3, true)!;
+  const feat = scoreSong(seed, song({ artist: "Doja Cat, SZA" }), 3, true)!;
+  assert.ok(Math.abs(same.match - other.match * 0.6) < 0.1);
+  assert.equal(feat.match, other.match);
 });
