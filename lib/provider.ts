@@ -1,11 +1,24 @@
 import { DEMO_SONGS } from "./demo-data.ts";
+import { reccoSearch, reccoSong } from "./recco.ts";
 import type { Song } from "./types.ts";
 
 // GetSongBPM (https://getsongbpm.com/api) 클라이언트. 키가 없으면 데모 데이터 사용.
 const BASE = process.env.GETSONGBPM_BASE_URL || "https://api.getsong.co";
 const KEY = process.env.GETSONGBPM_API_KEY;
 
-export const isDemo = !KEY;
+/**
+ * 데이터 소스 선택: DATA_SOURCE=demo|recco|getsongbpm 으로 강제할 수 있고,
+ * 지정하지 않으면 GetSongBPM 키가 있을 때만 GetSongBPM, 없으면 ReccoBeats(키 불필요).
+ */
+export type Source = "demo" | "recco" | "getsongbpm";
+const forced = process.env.DATA_SOURCE as Source | undefined;
+export const source: Source =
+  forced === "demo" || forced === "recco" || (forced === "getsongbpm" && KEY)
+    ? forced
+    : KEY
+      ? "getsongbpm"
+      : "recco";
+export const isDemo = source === "demo";
 
 const cache = new Map<string, { at: number; data: unknown }>();
 const TTL = 1000 * 60 * 60 * 6;
@@ -55,6 +68,7 @@ const list = (v: unknown): Song[] =>
   (Array.isArray(v) ? v : []).map(normalize).filter((s): s is Song => !!s);
 
 export async function searchSongs(q: string): Promise<Song[]> {
+  if (source === "recco") return reccoSearch(q);
   if (isDemo) {
     const s = q.toLowerCase();
     return DEMO_SONGS.filter((x) => `${x.title} ${x.artist}`.toLowerCase().includes(s));
@@ -64,6 +78,7 @@ export async function searchSongs(q: string): Promise<Song[]> {
 }
 
 export async function getSong(id: string): Promise<Song | null> {
+  if (source === "recco") return reccoSong(id);
   if (isDemo) return DEMO_SONGS.find((x) => x.id === id) ?? null;
   const data = await call("song", { id });
   return normalize(data?.song);

@@ -4,7 +4,7 @@
 
 - **BPM**: 기준 ±3(조절 가능) + 두 배/절반 템포(60 ↔ 120)도 같은 템포로 취급
 - **비트**: 박자표 일치 + 댄서빌리티(그루브) 근접도
-- **느낌**: 장르(힙합, R&B 등) 겹침 + 키 호환(Camelot 휠 기준 하모닉 믹싱)
+- **느낌**: 장르 겹침(없으면 분위기 근접도) + 키 호환(Camelot 휠 기준 하모닉 믹싱)
 - 점수 = BPM 45% + 비트 20% + 장르 20% + 키 15% (`lib/match.ts`의 `WEIGHTS`)
 
 ## 실행
@@ -14,14 +14,13 @@ npm install
 npm run dev
 ```
 
-API 키가 없으면 내장 샘플 곡으로 동작하는 데모 모드입니다.
-실제 곡 DB를 쓰려면 <https://getsongbpm.com/api> 에서 무료 키를 발급받아 `.env.local`에 넣으세요.
+## 데이터 소스
 
-```
-GETSONGBPM_API_KEY=발급받은_키
-```
+기본값은 **ReccoBeats**(BPM·키·그루브·에너지, API 키 불필요)이고, 곡 검색은 Deezer 공개 검색을 함께 씁니다.
+ReccoBeats에는 장르 정보가 없어 "느낌"은 분위기(밝기)와 에너지로 계산합니다.
 
-GetSongBPM 무료 API는 사이트에 getsongbpm.com 링크를 표시하는 것이 조건입니다(푸터에 포함).
+`.env.local`에 `GETSONGBPM_API_KEY`를 넣으면 GetSongBPM(장르 포함)으로 전환됩니다.
+`DATA_SOURCE=demo`로 두면 내장 샘플 곡으로 동작합니다.
 
 ## 테스트
 

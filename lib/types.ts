@@ -9,7 +9,15 @@ export interface Song {
   timeSig: string | null;
   /** 0–100 */
   danceability: number | null;
+  /** 0–100 */
+  energy?: number | null;
+  /** 0–100, 밝은 정도 */
+  valence?: number | null;
+  /** 0–100, 대중적 인기 */
+  popularity?: number | null;
   genres: string[];
+  /** 곡을 들을 수 있는 링크 */
+  url?: string | null;
   year?: string | null;
   img?: string | null;
 }

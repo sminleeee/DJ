@@ -17,12 +17,13 @@ async function getJson(url: string) {
 }
 
 const listenUrl = (s: Song) =>
+  s.url ??
   `https://www.youtube.com/results?search_query=${encodeURIComponent(`${s.artist} ${s.title}`)}`;
 
 export default function Home() {
   const [q, setQ] = useState("");
   const [songs, setSongs] = useState<Song[] | null>(null);
-  const [demo, setDemo] = useState(false);
+  const [source, setSource] = useState("");
   const [seedId, setSeedId] = useState<string | null>(null);
   const [seed, setSeed] = useState<Song | null>(null);
   const [recs, setRecs] = useState<Recommendation[]>([]);
@@ -34,7 +35,7 @@ export default function Home() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getJson("/api/search").then((d) => setDemo(d.demo)).catch(() => {});
+    getJson("/api/search").then((d) => setSource(d.source)).catch(() => {});
   }, []);
 
   async function search(e: React.FormEvent) {
@@ -86,10 +87,9 @@ export default function Home() {
       <h1>DJ Set Finder</h1>
       <p className="sub">곡을 고르면 BPM·비트·느낌이 비슷한, 이어 틀기 좋은 곡을 찾아줍니다.</p>
 
-      {demo && (
+      {source === "demo" && (
         <div className="notice">
           데모 모드: API 키가 없어 내장 샘플 곡(약 55곡, BPM은 대략값)으로 동작 중입니다.
-          <code> .env.local</code>에 <code>GETSONGBPM_API_KEY</code>를 넣으면 실제 DB를 검색합니다.
           예: “Drake”, “SZA”, “Daft Punk”
         </div>
       )}
@@ -99,7 +99,7 @@ export default function Home() {
           type="text"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="곡 제목으로 검색"
+          placeholder="곡 제목 또는 아티스트로 검색"
           aria-label="곡 검색"
         />
         <button className="primary" disabled={loading}>검색</button>
@@ -139,6 +139,7 @@ export default function Home() {
                 {seed.key && <span className="tag">{seed.key} · {camelot(seed.key)}</span>}
                 {seed.timeSig && <span className="tag">{seed.timeSig}</span>}
                 {seed.genres.map((g) => <span className="tag" key={g}>{g}</span>)}
+                {seed.energy != null && <span className="tag">에너지 {seed.energy}</span>}
               </div>
             </div>
             <button onClick={() => { setSeedId(null); setSeed(null); }}>다른 곡</button>
@@ -159,13 +160,15 @@ export default function Home() {
               <input type="checkbox" checked={keyOnly} onChange={(e) => setKeyOnly(e.target.checked)} />
               키가 어울리는 곡만
             </label>
-            <label>
-              장르
-              <select value={family} onChange={(e) => setFamily(e.target.value)}>
-                <option value="">전체</option>
-                {families.map((f) => <option key={f} value={f}>{FAMILY_LABEL[f] ?? f}</option>)}
-              </select>
-            </label>
+            {families.length > 0 && (
+              <label>
+                장르
+                <select value={family} onChange={(e) => setFamily(e.target.value)}>
+                  <option value="">전체</option>
+                  {families.map((f) => <option key={f} value={f}>{FAMILY_LABEL[f] ?? f}</option>)}
+                </select>
+              </label>
+            )}
           </div>
 
           <h2>추천 곡 {loading ? "불러오는 중…" : `${shown.length}곡`}</h2>
@@ -188,6 +191,8 @@ export default function Home() {
                       </span>
                     )}
                     {r.genres.slice(0, 3).map((g) => <span className="tag" key={g}>{g}</span>)}
+                    {r.energy != null && <span className="tag">에너지 {r.energy}</span>}
+                    {r.popularity != null && <span className="tag">인기 {r.popularity}</span>}
                   </div>
                 </div>
                 <a className="listen" href={listenUrl(r)} target="_blank" rel="noreferrer">듣기 ↗</a>
@@ -202,8 +207,9 @@ export default function Home() {
       )}
 
       <footer>
-        점수 = BPM 45% + 비트(박자·그루브) 20% + 장르 20% + 키 호환 15%.
-        {" "}BPM·키 데이터: <a href="https://getsongbpm.com">GetSongBPM.com</a>
+        점수 = BPM 45% + 비트(그루브·에너지) 20% + 느낌(장르·분위기) 20% + 키 호환 15%.
+        {" "}데이터: <a href="https://reccobeats.com">ReccoBeats</a> ·{" "}
+        <a href="https://getsongbpm.com">GetSongBPM.com</a>
       </footer>
     </main>
   );

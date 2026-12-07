@@ -96,13 +96,24 @@ export function genreScore(a: string[], b: string[]): number {
 
 /** 비트 느낌: 박자표 일치 + 댄서빌리티(그루브) 근접도. */
 export function beatScore(seed: Song, cand: Song): number {
-  const sig =
-    seed.timeSig && cand.timeSig ? (seed.timeSig === cand.timeSig ? 1 : 0) : 0.5;
-  const dance =
-    seed.danceability != null && cand.danceability != null
-      ? Math.max(0, 1 - Math.abs(seed.danceability - cand.danceability) / 40)
-      : 0.5;
-  return 0.5 * sig + 0.5 * dance;
+  const parts: number[] = [];
+  if (seed.timeSig && cand.timeSig) parts.push(seed.timeSig === cand.timeSig ? 1 : 0);
+  const d = closeness(seed.danceability, cand.danceability);
+  if (d != null) parts.push(d);
+  const e = closeness(seed.energy, cand.energy);
+  if (e != null) parts.push(e);
+  return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0.5;
+}
+
+/** 0–100 값 두 개가 얼마나 가까운지 0–1. 40 이상 차이나면 0. */
+function closeness(a?: number | null, b?: number | null): number | null {
+  return a != null && b != null ? Math.max(0, 1 - Math.abs(a - b) / 40) : null;
+}
+
+/** 느낌: 장르 정보가 있으면 장르 겹침, 없으면 분위기(밝기) 근접도. */
+export function feelScore(seed: Song, cand: Song): number {
+  if (seed.genres.length && cand.genres.length) return genreScore(seed.genres, cand.genres);
+  return closeness(seed.valence, cand.valence) ?? 0.4;
 }
 
 /** 허용 범위를 벗어나면 null. */
@@ -122,7 +133,7 @@ export function scoreSong(
   const parts = {
     bpm,
     beat: beatScore(seed, cand),
-    genre: genreScore(seed.genres, cand.genres),
+    genre: feelScore(seed, cand),
     key: keyScore(seed.key, cand.key),
   };
   const score =
