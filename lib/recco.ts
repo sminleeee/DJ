@@ -1,4 +1,4 @@
-import { genresByIsrc, searchTracks, similarArtists, trackByIsrc, type Hit } from "./deezer.ts";
+import { coverByIsrc, genresByIsrc, searchTracks, similarArtists, trackByIsrc, type Hit } from "./deezer.ts";
 import { isCoverVersion, isSameSong } from "./match.ts";
 import { analyzePreview } from "./preview.ts";
 import { spotifyEnabled, spotifySearch } from "./spotify.ts";
@@ -188,6 +188,11 @@ export async function reccoSearch(q: string): Promise<Song[]> {
     .map(stubSong)
     .filter((stub, i, all) => all.findIndex((x) => isSameSong(x, stub)) === i)
     .filter((stub) => !songs.some((s) => isSameSong(s, stub)));
+  // 검색 결과에 딸려 온 앨범 커버를 붙인다
+  songs = songs.map((s) => {
+    const hit = hits.find((h) => h.spotifyId === spotifyIdOf(s.url)) ?? hits.find((h) => h.isrc === s.isrc);
+    return hit?.img ? { ...s, img: hit.img } : s;
+  });
   if (stubs.length) {
     songs = fromSpotify
       ? [...songs, ...stubs].sort((a, b) => position(a) - position(b))
@@ -202,7 +207,7 @@ export async function reccoSearch(q: string): Promise<Song[]> {
 const spotifyIdOf = (href: unknown) => String(href ?? "").split("/").pop() ?? "";
 
 /** ReccoBeats에 없는 곡의 임시 항목. BPM 등은 기준 곡으로 고를 때 채운다. */
-const stubSong = (h: { isrc: string; title: string; artist: string; url: string | null; popularity?: number | null }): Song => ({
+const stubSong = (h: { isrc: string; title: string; artist: string; url: string | null; popularity?: number | null; img?: string | null }): Song => ({
   id: `isrc:${h.isrc}`,
   title: h.title,
   artist: h.artist,
@@ -216,6 +221,7 @@ const stubSong = (h: { isrc: string; title: string; artist: string; url: string 
   genres: [],
   url: h.url,
   isrc: h.isrc,
+  img: h.img ?? null,
 });
 
 // 검색 결과에서 고른 곡을 추천 때 다시 조회하지 않도록 기억해 둔다
@@ -240,7 +246,7 @@ async function analyzedSong(isrc: string, stub?: Song): Promise<Song | null> {
   const features = await analyzePreview(track.preview);
   if (!features) throw new Error("이 곡의 BPM을 분석하지 못했습니다.");
   const song: Song = {
-    ...(stub ?? stubSong({ isrc, title: track.title, artist: track.artist, url: track.url })),
+    ...(stub ?? stubSong({ isrc, title: track.title, artist: track.artist, url: track.url, img: track.img })),
     ...features,
     analyzed: true,
   };
@@ -278,6 +284,21 @@ const original = (t: any) =>
 
 /** 무명 곡과 커버·가라오케 버전은 BPM 조회 전에 걸러 호출 수를 줄인다. */
 const known = (tracks: any[]) => tracks.filter((t) => (t.popularity ?? 0) >= 15 && original(t));
+
+/**
+ * 앨범 커버가 없는 곡에 Deezer에서 찾은 커버를 붙인다 (ReccoBeats에는 이미지가 없다).
+ * 커버 때문에 추천이 늦어지지 않도록 4초 안에 못 찾은 곡은 커버 없이 둔다.
+ */
+export async function withCovers<T extends Song>(songs: T[]): Promise<T[]> {
+  const giveUp = new Promise<null>((r) => setTimeout(() => r(null), 4000));
+  return Promise.all(
+    songs.map(async (s) => {
+      if (s.img || !s.isrc) return s;
+      const img = await Promise.race([coverByIsrc(s.isrc), giveUp]);
+      return img ? { ...s, img } : s;
+    }),
+  );
+}
 
 /** Deezer 앨범 장르를 붙인다. ISRC가 없거나 조회에 실패한 곡은 그대로 둔다. */
 export async function withGenres<T extends Song>(songs: T[]): Promise<T[]> {

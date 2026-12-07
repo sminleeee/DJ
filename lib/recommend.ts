@@ -1,6 +1,6 @@
 import { isSameSong, scoreSong, targetBpms } from "./match.ts";
 import { getSong, source, songsByTempo } from "./provider.ts";
-import { reccoCandidates, similarArtistSongs, withGenres } from "./recco.ts";
+import { reccoCandidates, similarArtistSongs, withCovers, withGenres } from "./recco.ts";
 import type { Recommendation, Song } from "./types.ts";
 
 async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>) {
@@ -101,5 +101,7 @@ export async function recommend(
   });
   // 2단계: 매칭 점수 상위 40곡으로 추린 뒤, 그 안에서만 인기도를 섞은 점수로 정렬한다
   const top = results.slice(0, 40).sort((a, b) => b.score - a.score || b.match - a.match);
-  return { seed, results: top };
+  if (source !== "recco") return { seed, results: top };
+  const [withCover, ...covered] = await withCovers<Song>([seed, ...top]);
+  return { seed: withCover, results: covered as Recommendation[] };
 }

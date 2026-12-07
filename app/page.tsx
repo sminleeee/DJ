@@ -16,6 +16,15 @@ async function getJson(url: string) {
   return data;
 }
 
+// 앨범 커버. 이미지가 없는 곡은 같은 크기의 빈 칸으로 자리를 맞춘다
+const Cover = ({ song }: { song: Song }) =>
+  song.img ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="cover" src={song.img} alt="" width={48} height={48} loading="lazy" />
+  ) : (
+    <div className="cover" aria-hidden="true" />
+  );
+
 const listenUrl = (s: Song) =>
   s.url ??
   `https://www.youtube.com/results?search_query=${encodeURIComponent(`${s.artist} ${s.title}`)}`;
@@ -119,6 +128,7 @@ export default function Home() {
             {songs.map((s) => (
               <li key={s.id}>
                 <button className="row" onClick={() => setSeedId(s.id)}>
+                  <Cover song={s} />
                   <div className="info">
                     <div className="title">{s.title}</div>
                     <div className="artist">{s.artist}</div>
@@ -141,6 +151,7 @@ export default function Home() {
         <>
           <h2>기준 곡</h2>
           <div className="row seed">
+            <Cover song={seed} />
             <div className="info">
               <div className="title">{seed.title}</div>
               <div className="artist">{seed.artist}</div>
@@ -189,6 +200,7 @@ export default function Home() {
           <ul>
             {shown.map((r) => (
               <li className="row" key={r.id}>
+                <Cover song={r} />
                 <div className="info">
                   <div className="title">{r.title}</div>
                   <div className="artist">{r.artist}</div>

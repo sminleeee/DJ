@@ -53,6 +53,8 @@ export interface Hit {
   artist: string;
   url: string | null;
   popularity: number | null;
+  /** 앨범 커버 이미지 주소 */
+  img?: string | null;
   /** Spotify 검색 결과일 때의 Spotify 트랙 ID */
   spotifyId?: string;
 }
@@ -71,6 +73,7 @@ export async function searchTracks(q: string): Promise<Hit[]> {
       artist: String(t.artist?.name ?? ""),
       url: t.link ?? null,
       popularity: null,
+      img: t.album?.cover_medium ?? null,
     });
   }
   return hits;
@@ -79,7 +82,7 @@ export async function searchTracks(q: string): Promise<Hit[]> {
 /** ISRC로 곡의 제목·아티스트·30초 미리듣기 주소를 찾는다. Deezer에 없으면 null. */
 export async function trackByIsrc(
   isrc: string,
-): Promise<{ title: string; artist: string; url: string | null; preview: string | null } | null> {
+): Promise<{ title: string; artist: string; url: string | null; preview: string | null; img: string | null } | null> {
   const t = await get(`/track/isrc:${encodeURIComponent(isrc)}`);
   if (!t?.id) return null;
   const names = (t.contributors ?? []).map((a: any) => String(a.name)).filter(Boolean);
@@ -88,6 +91,7 @@ export async function trackByIsrc(
     artist: names.length ? names.join(", ") : String(t.artist?.name ?? ""),
     url: t.link ?? null,
     preview: t.preview || null,
+    img: t.album?.cover_medium ?? null,
   };
 }
 
@@ -123,4 +127,10 @@ export function genresByIsrc(isrc: string): Promise<string[]> {
     isrcGenres.set(isrc, p);
   }
   return p;
+}
+
+/** ISRC로 앨범 커버(250px) 주소를 찾는다. 못 찾으면 null. */
+export async function coverByIsrc(isrc: string): Promise<string | null> {
+  const track = await get(`/track/isrc:${encodeURIComponent(isrc)}`).catch(() => null);
+  return track?.album?.cover_medium ?? null;
 }

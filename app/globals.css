@@ -44,6 +44,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 button.row { width: 100%; text-align: left; }
 button.row:hover { border-color: var(--accent); }
 .row .info { flex: 1; min-width: 0; }
+.cover {
+  width: 48px; height: 48px; flex: none; border-radius: 6px; object-fit: cover;
+  background: var(--line);
+}
 .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .artist { color: var(--dim); font-size: 13px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

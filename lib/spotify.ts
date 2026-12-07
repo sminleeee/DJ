@@ -46,5 +46,7 @@ export async function spotifySearch(q: string): Promise<Hit[]> {
       artist: (t.artists ?? []).map((a: any) => a.name).join(", "),
       url: t.external_urls?.spotify ?? null,
       popularity: typeof t.popularity === "number" ? t.popularity : null,
+      // 이미지는 큰 것부터 온다(640·300·64px). 목록에는 300px이면 충분하다
+      img: (t.album?.images?.[1] ?? t.album?.images?.[0])?.url ?? null,
     }));
 }
