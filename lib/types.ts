@@ -33,5 +33,5 @@ export interface Recommendation extends Song {
   relation: BpmRelation;
   camelot: string | null;
   keyCompatible: boolean;
-  parts: { bpm: number; beat: number; genre: number; key: number };
+  parts: { bpm: number; beat: number; genre: number; key: number; popularity: number | null };
 }

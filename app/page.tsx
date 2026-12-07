@@ -31,9 +31,6 @@ export default function Home() {
   const [octave, setOctave] = useState(true);
   const [family, setFamily] = useState("");
   const [keyOnly, setKeyOnly] = useState(false);
-  const [relatedOnly, setRelatedOnly] = useState(false);
-  const [sort, setSort] = useState<"match" | "pop">("match");
-  const [minPop, setMinPop] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -80,19 +77,14 @@ export default function Home() {
     () => [...new Set(recs.flatMap((r) => genreFamilies(r.genres)))],
     [recs],
   );
-  const filtered = recs.filter(
-    (r) =>
-      (!family || genreFamilies(r.genres).includes(family)) &&
-      (!keyOnly || r.keyCompatible) &&
-      (!relatedOnly || r.related) &&
-      (r.popularity ?? 0) >= minPop,
-  );
-  // 서버가 준 순서는 매칭순(점수 + 약간의 인기 가산). 인기순은 인기도가 같으면 점수로 정렬.
-  const shown = (
-    sort === "pop"
-      ? [...filtered].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0) || b.score - a.score)
-      : filtered
-  ).slice(0, 40);
+  // 서버가 점수(인기도 포함) 순으로 정렬해서 준다
+  const shown = recs
+    .filter(
+      (r) =>
+        (!family || genreFamilies(r.genres).includes(family)) &&
+        (!keyOnly || r.keyCompatible),
+    )
+    .slice(0, 40);
 
   return (
     <main>
@@ -177,32 +169,6 @@ export default function Home() {
               <input type="checkbox" checked={keyOnly} onChange={(e) => setKeyOnly(e.target.checked)} />
               키가 어울리는 곡만
             </label>
-            {recs.some((r) => r.popularity != null) && (
-              <>
-                <label>
-                  정렬
-                  <select value={sort} onChange={(e) => setSort(e.target.value as "match" | "pop")}>
-                    <option value="match">매칭순</option>
-                    <option value="pop">인기순</option>
-                  </select>
-                </label>
-                <label>
-                  인기도
-                  <select value={minPop} onChange={(e) => setMinPop(+e.target.value)}>
-                    <option value={0}>전체</option>
-                    <option value={40}>40 이상</option>
-                    <option value={60}>60 이상</option>
-                    <option value={75}>75 이상</option>
-                  </select>
-                </label>
-              </>
-            )}
-            {recs.some((r) => r.related) && (
-              <label>
-                <input type="checkbox" checked={relatedOnly} onChange={(e) => setRelatedOnly(e.target.checked)} />
-                비슷한 아티스트만
-              </label>
-            )}
             {families.length > 0 && (
               <label>
                 장르
@@ -216,7 +182,7 @@ export default function Home() {
 
           <h2>추천 곡 {loading ? "찾는 중… (처음엔 10초쯤 걸립니다)" : `${shown.length}곡`}</h2>
           {!loading && shown.length === 0 && (
-            <p className="empty">조건에 맞는 곡이 없습니다. BPM 허용 범위를 넓혀 보세요.</p>
+            <p className="empty">BPM·비트·느낌이 모두 맞는 곡이 없습니다. BPM 허용 범위를 넓혀 보세요.</p>
           )}
           <ul>
             {shown.map((r) => (
@@ -251,7 +217,7 @@ export default function Home() {
       )}
 
       <footer>
-        점수 = BPM 45% + 비트(그루브·에너지) 20% + 느낌(비슷한 아티스트·장르) 20% + 키 호환 15%.
+        BPM·비트·느낌(비슷한 아티스트·장르)이 맞는 곡만 보여주고, 그 안에서 점수(BPM 40 · 비트 17 · 느낌 18 · 키 10 · 인기도 15)로 정렬합니다.
         {" "}데이터: <a href="https://reccobeats.com">ReccoBeats</a> ·{" "}
         <a href="https://getsongbpm.com">GetSongBPM.com</a>
       </footer>
