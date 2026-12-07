@@ -62,12 +62,17 @@ test("커버·가라오케 버전 판별", () => {
     ["Starboy (Live at SoFi Stadium)", "The Weeknd"],
     ["Kill Bill - Sped Up Version", "SZA"],
     ["Snooze (Slowed + Reverb)", "SZA"],
+    ["Kill Bill - Acoustic", "SZA"],
+    ["Snooze (Acoustic) (feat. Justin Bieber)", "SZA, Justin Bieber"],
+    ["Kill Bill - Instrumental", "SZA"],
+    ["Kill Bill - Vocals", "SZA"],
   ];
   for (const [t, a] of cover) assert.ok(isCoverVersion(t, a), t);
   const original: [string, string][] = [
     ["Kill Bill", "SZA"],
-    ["Kill Bill - Acoustic", "SZA"],
     ["Starboy (feat. Daft Punk) - Kygo Remix", "The Weeknd"],
+    ["Acoustic", "Billy Raffoul"],
+    ["Instrumental Love", "Someone"],
     ["Cover Me", "Bruce Springsteen"],
     ["Undercover", "Kehlani"],
     ["Live Forever", "Oasis"],
