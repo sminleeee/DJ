@@ -1,4 +1,5 @@
 import { genresByIsrc, searchIsrcs, similarArtists } from "./deezer.ts";
+import { isCoverVersion } from "./match.ts";
 import type { Song } from "./types.ts";
 
 // ReccoBeats (https://reccobeats.com) 클라이언트. API 키가 필요 없다.
@@ -113,7 +114,11 @@ export async function reccoSearch(q: string): Promise<Song[]> {
     if (isrcs.length) {
       const data = await call(`/track?ids=${isrcs.join(",")}`);
       const byIsrc = new Map<string, any>();
-      for (const t of data?.content ?? []) if (!byIsrc.has(t.isrc)) byIsrc.set(t.isrc, t);
+      // 같은 ISRC로 중복 레코드가 여럿 있어서, 가장 인기 있는(대표) 레코드를 고른다
+      for (const t of data?.content ?? []) {
+        const prev = byIsrc.get(t.isrc);
+        if (!prev || (t.popularity ?? 0) > (prev.popularity ?? 0)) byIsrc.set(t.isrc, t);
+      }
       tracks = isrcs.map((i) => byIsrc.get(i)).filter(Boolean);
     }
   } catch {
@@ -123,7 +128,14 @@ export async function reccoSearch(q: string): Promise<Song[]> {
     const data = await call(`/track/search?searchText=${encodeURIComponent(q)}&size=20`);
     tracks = data?.content ?? [];
   }
-  const songs = await withFeatures(tracks);
+  // 커버·가라오케 버전은 빼고, 원곡이 위로 오도록 인기순으로 보여준다
+  let picked = tracks.filter(original);
+  // 인기도 10 미만은 대부분 이름에 표시가 없는 커버·무명 버전이라, 다른 결과가 있으면 뺀다
+  const popular = picked.filter((t) => (t.popularity ?? 0) >= 10);
+  if (popular.length) picked = popular;
+  const songs = (await withFeatures(picked))
+    .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
+    .slice(0, 20);
   for (const s of songs) songCache.set(s.id, s);
   return songs;
 }
@@ -157,8 +169,11 @@ export async function reccoCandidates(seedId: string, wanted: number[]): Promise
   return withFeatures(known([...byId.values()]));
 }
 
-/** 거의 알려지지 않은 곡(가라오케·무명 리믹스 등)은 BPM 조회 전에 걸러 호출 수를 줄인다. */
-const known = (tracks: any[]) => tracks.filter((t) => (t.popularity ?? 0) >= 15);
+const original = (t: any) =>
+  !isCoverVersion(String(t.trackTitle ?? ""), (t.artists ?? []).map((a: any) => a.name).join(", "));
+
+/** 무명 곡과 커버·가라오케 버전은 BPM 조회 전에 걸러 호출 수를 줄인다. */
+const known = (tracks: any[]) => tracks.filter((t) => (t.popularity ?? 0) >= 15 && original(t));
 
 /** Deezer 앨범 장르를 붙인다. ISRC가 없거나 조회에 실패한 곡은 그대로 둔다. */
 export async function withGenres<T extends Song>(songs: T[]): Promise<T[]> {

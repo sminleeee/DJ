@@ -170,3 +170,14 @@ export function scoreSong(
     parts,
   };
 }
+
+const COVER_TITLE =
+  /\b(karaoke|tribute|originally performed|made famous|in the style of|rendition|nightcore|lullab(y|ies) (version|rendition)|\d+d audio|cover version)\b/i;
+// "cover"는 "Cover Me" 같은 원곡 제목에도 나오므로 "- ... Cover", "(... Cover)" 같은 버전 표기일 때만 본다
+const COVER_SUFFIX = /(\s-\s|[(\[])[^)\]]*\bcover(ed)?\b/i;
+const COVER_ARTIST = /\b(karaoke|tribute|string quartet|nightcore|lullab(y|ies)|cover band)\b/i;
+
+/** 커버·가라오케·트리뷰트처럼 원곡이 아닌 버전인지 제목과 아티스트 이름으로 판단한다. */
+export function isCoverVersion(title: string, artist: string): boolean {
+  return COVER_TITLE.test(title) || COVER_SUFFIX.test(title) || COVER_ARTIST.test(artist);
+}

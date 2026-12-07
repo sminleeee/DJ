@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bpmMatch, camelot, keyScore, scoreSong, targetBpms } from "./match.ts";
+import { bpmMatch, camelot, isCoverVersion, keyScore, scoreSong, targetBpms } from "./match.ts";
 import type { Song } from "./types.ts";
 
 const song = (o: Partial<Song>): Song => ({
@@ -46,4 +46,26 @@ test("같은 BPM·장르·키가 더 높은 점수", () => {
   const b = scoreSong(seed, song({ bpm: 96, key: "F♯", genres: ["rock"] }), 3, true)!;
   assert.equal(a.score, 100);
   assert.ok(a.score > b.score);
+});
+
+test("커버·가라오케 버전 판별", () => {
+  const cover: [string, string][] = [
+    ["Die for You (Originally Performed by the Weeknd) - Karaoke Version", "Hit The Button Karaoke"],
+    ["Die For You", "Vitamin String Quartet"],
+    ["Die For You - Piano Rendition", "The Blue Notes"],
+    ["One More Time - Karaoke Edit", "Daft Funk"],
+    ["prove it - nightcore version", "21 Savage"],
+    ["Kill Bill (9D Audio)", "Someone"],
+    ["Kill Bill (Acoustic Cover)", "Someone"],
+    ["Starboy", "Nightcore by Halocene"],
+  ];
+  for (const [t, a] of cover) assert.ok(isCoverVersion(t, a), t);
+  const original: [string, string][] = [
+    ["Kill Bill", "SZA"],
+    ["Kill Bill - Acoustic", "SZA"],
+    ["Starboy (feat. Daft Punk) - Kygo Remix", "The Weeknd"],
+    ["Cover Me", "Bruce Springsteen"],
+    ["Undercover", "Kehlani"],
+  ];
+  for (const [t, a] of original) assert.ok(!isCoverVersion(t, a), t);
 });

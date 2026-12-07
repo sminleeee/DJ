@@ -71,7 +71,7 @@ export async function recommend(
       .filter((r): r is Recommendation => !!r)
       .sort((a, b) => order(b) - order(a) || a.bpmDiff - b.bpmDiff);
 
-  let ranked = rank([...byId.values()]).slice(0, 80);
+  let ranked = rank([...byId.values()]).slice(0, 200);
 
   // 템포 목록에는 키·박자 정보가 빠져 있을 수 있어 상위 후보만 상세 조회로 보강한다.
   if (source === "getsongbpm") {
@@ -94,5 +94,5 @@ export async function recommend(
     if (r.isrc) seen.add(r.isrc);
     return true;
   });
-  return { seed, results: results.slice(0, 40) };
+  return { seed, results: results.slice(0, 150) };
 }

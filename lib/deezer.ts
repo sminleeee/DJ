@@ -48,7 +48,7 @@ async function fetchJson(path: string): Promise<any> {
 }
 
 export async function searchIsrcs(q: string): Promise<string[]> {
-  const data = await get(`/search?limit=20&q=${encodeURIComponent(q)}`);
+  const data = await get(`/search?limit=30&q=${encodeURIComponent(q)}`);
   const isrcs = (data?.data ?? []).map((t: any) => t.isrc).filter(Boolean);
   return [...new Set<string>(isrcs)];
 }
