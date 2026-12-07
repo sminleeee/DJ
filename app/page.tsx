@@ -72,7 +72,9 @@ export default function Home() {
     getJson(`/api/recommend?id=${encodeURIComponent(seedId)}&tol=${tol}&octave=${octave ? 1 : 0}`)
       .then((d) => {
         if (stale) return;
-        setSeed(d.seed);
+        // 검색 결과에서 고른 곡은 검색 때 보인 커버(Spotify)를 그대로 쓴다
+        const picked = songs?.find((x) => x.id === seedId);
+        setSeed(picked?.img ? { ...d.seed, img: picked.img } : d.seed);
         setRecs(d.results);
       })
       .catch((err) => !stale && setError(err.message))
