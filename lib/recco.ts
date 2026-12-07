@@ -1,7 +1,7 @@
 import { coverByIsrc, genresByIsrc, searchTracks, similarArtists, trackByIsrc, type Hit } from "./deezer.ts";
 import { isCoverVersion, isSameSong } from "./match.ts";
 import { analyzePreview } from "./preview.ts";
-import { spotifyEnabled, spotifySearch } from "./spotify.ts";
+import { spotifyCovers, spotifyEnabled, spotifySearch } from "./spotify.ts";
 import type { Song } from "./types.ts";
 
 // ReccoBeats (https://reccobeats.com) 클라이언트. API 키가 필요 없다.
@@ -286,10 +286,23 @@ const original = (t: any) =>
 const known = (tracks: any[]) => tracks.filter((t) => (t.popularity ?? 0) >= 15 && original(t));
 
 /**
- * 앨범 커버가 없는 곡에 Deezer에서 찾은 커버를 붙인다 (ReccoBeats에는 이미지가 없다).
- * 커버 때문에 추천이 늦어지지 않도록 4초 안에 못 찾은 곡은 커버 없이 둔다.
+ * 앨범 커버가 없는 곡에 커버를 붙인다 (ReccoBeats에는 이미지가 없다).
+ * Spotify 키가 있으면 Spotify에서 한 번에 가져오고, 거기서 못 찾은 곡만 Deezer에서 찾는다.
+ * 커버 때문에 추천이 늦어지지 않도록 Deezer는 4초 안에 못 찾으면 커버 없이 둔다.
  */
 export async function withCovers<T extends Song>(songs: T[]): Promise<T[]> {
+  if (spotifyEnabled) {
+    const ids = songs
+      .filter((s) => !s.img && String(s.url ?? "").includes("open.spotify.com/track/"))
+      .map((s) => spotifyIdOf(s.url));
+    const covers = ids.length
+      ? await spotifyCovers([...new Set(ids)]).catch(() => new Map<string, string>())
+      : new Map<string, string>();
+    songs = songs.map((s) => {
+      const img = s.img ? null : covers.get(spotifyIdOf(s.url));
+      return img ? { ...s, img } : s;
+    });
+  }
   const giveUp = new Promise<null>((r) => setTimeout(() => r(null), 4000));
   return Promise.all(
     songs.map(async (s) => {
