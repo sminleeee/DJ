@@ -5,7 +5,7 @@ import { camelot, genreFamilies } from "@/lib/match";
 import type { Recommendation, Song } from "@/lib/types";
 
 const FAMILY_LABEL: Record<string, string> = {
-  hiphop: "힙합", rnb: "R&B·소울", dance: "하우스·댄스", pop: "팝", afro: "아프로·라틴", rock: "록·인디",
+  hiphop: "힙합", rnb: "R&B·소울", dance: "하우스·댄스", pop: "팝", afro: "아프로·라틴", rock: "록·인디", country: "컨트리·포크", asian: "K-POP·아시아",
 };
 const REL_LABEL = { same: "", double: "×2 템포", half: "½ 템포" } as const;
 
@@ -31,6 +31,7 @@ export default function Home() {
   const [octave, setOctave] = useState(true);
   const [family, setFamily] = useState("");
   const [keyOnly, setKeyOnly] = useState(false);
+  const [relatedOnly, setRelatedOnly] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -79,7 +80,8 @@ export default function Home() {
   );
   const shown = recs.filter(
     (r) =>
-      (!family || genreFamilies(r.genres).includes(family)) && (!keyOnly || r.keyCompatible),
+      (!family || genreFamilies(r.genres).includes(family)) && (!keyOnly || r.keyCompatible) &&
+      (!relatedOnly || r.related),
   );
 
   return (
@@ -127,6 +129,10 @@ export default function Home() {
         </>
       )}
 
+      {seedId && !seed && loading && (
+        <p className="empty">비슷한 곡을 찾는 중… 처음 조회하는 곡은 10~30초 걸립니다.</p>
+      )}
+
       {seedId && seed && (
         <>
           <h2>기준 곡</h2>
@@ -160,6 +166,12 @@ export default function Home() {
               <input type="checkbox" checked={keyOnly} onChange={(e) => setKeyOnly(e.target.checked)} />
               키가 어울리는 곡만
             </label>
+            {recs.some((r) => r.related) && (
+              <label>
+                <input type="checkbox" checked={relatedOnly} onChange={(e) => setRelatedOnly(e.target.checked)} />
+                비슷한 아티스트만
+              </label>
+            )}
             {families.length > 0 && (
               <label>
                 장르
@@ -171,7 +183,7 @@ export default function Home() {
             )}
           </div>
 
-          <h2>추천 곡 {loading ? "불러오는 중…" : `${shown.length}곡`}</h2>
+          <h2>추천 곡 {loading ? "찾는 중… (처음엔 10~30초 걸립니다)" : `${shown.length}곡`}</h2>
           {!loading && shown.length === 0 && (
             <p className="empty">조건에 맞는 곡이 없습니다. BPM 허용 범위를 넓혀 보세요.</p>
           )}
@@ -190,6 +202,7 @@ export default function Home() {
                         {r.key} · {r.camelot}
                       </span>
                     )}
+                    {r.related && <span className="tag ok">비슷한 아티스트</span>}
                     {r.genres.slice(0, 3).map((g) => <span className="tag" key={g}>{g}</span>)}
                     {r.energy != null && <span className="tag">에너지 {r.energy}</span>}
                     {r.popularity != null && <span className="tag">인기 {r.popularity}</span>}
@@ -207,7 +220,7 @@ export default function Home() {
       )}
 
       <footer>
-        점수 = BPM 45% + 비트(그루브·에너지) 20% + 느낌(장르·분위기) 20% + 키 호환 15%.
+        점수 = BPM 45% + 비트(그루브·에너지) 20% + 느낌(비슷한 아티스트·장르) 20% + 키 호환 15%.
         {" "}데이터: <a href="https://reccobeats.com">ReccoBeats</a> ·{" "}
         <a href="https://getsongbpm.com">GetSongBPM.com</a>
       </footer>

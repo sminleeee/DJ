@@ -71,7 +71,17 @@ const FAMILIES: Record<string, string[]> = {
   pop: ["pop"],
   afro: ["afro", "dancehall", "reggae", "latin", "reggaeton", "amapiano"],
   rock: ["rock", "metal", "punk", "indie", "alternative"],
+  country: ["country", "folk"],
+  asian: ["k-pop", "j-pop", "asian"],
 };
+
+const NEIGHBORS: [string, string][] = [
+  ["hiphop", "rnb"],
+  ["rnb", "pop"],
+  ["dance", "pop"],
+  ["afro", "hiphop"],
+  ["afro", "rnb"],
+];
 
 export function genreFamilies(genres: string[]): string[] {
   const out = new Set<string>();
@@ -89,8 +99,13 @@ export function genreScore(a: string[], b: string[]): number {
   const la = a.map((g) => g.toLowerCase());
   const lb = b.map((g) => g.toLowerCase());
   if (la.some((g) => lb.includes(g))) return 1;
+  const fa = genreFamilies(a);
   const fb = genreFamilies(b);
-  if (genreFamilies(a).some((f) => fb.includes(f))) return 0.7;
+  if (fa.some((f) => fb.includes(f))) return 0.7;
+  // 셋에서 자주 섞어 트는 인접 장르
+  if (NEIGHBORS.some(([x, y]) => (fa.includes(x) && fb.includes(y)) || (fa.includes(y) && fb.includes(x)))) {
+    return 0.45;
+  }
   return 0;
 }
 
@@ -112,7 +127,10 @@ function closeness(a?: number | null, b?: number | null): number | null {
 
 /** 느낌: 장르 정보가 있으면 장르 겹침, 없으면 분위기(밝기) 근접도. */
 export function feelScore(seed: Song, cand: Song): number {
+  if (cand.related) return 1;
   if (seed.genres.length && cand.genres.length) return genreScore(seed.genres, cand.genres);
+  // 시드 장르는 아는데 후보 장르를 모르면, 장르가 확인된 곡보다 앞서지 않게 낮은 중립값
+  if (seed.genres.length) return 0.3;
   return closeness(seed.valence, cand.valence) ?? 0.4;
 }
 

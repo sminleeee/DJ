@@ -16,6 +16,9 @@ export interface Song {
   /** 0–100, 대중적 인기 */
   popularity?: number | null;
   genres: string[];
+  isrc?: string | null;
+  /** 기준 곡과 비슷한 아티스트의 곡인지 */
+  related?: boolean;
   /** 곡을 들을 수 있는 링크 */
   url?: string | null;
   year?: string | null;

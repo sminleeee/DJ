@@ -17,7 +17,8 @@ npm run dev
 ## 데이터 소스
 
 기본값은 **ReccoBeats**(BPM·키·그루브·에너지, API 키 불필요)이고, 곡 검색은 Deezer 공개 검색을 함께 씁니다.
-ReccoBeats에는 장르 정보가 없어 "느낌"은 분위기(밝기)와 에너지로 계산합니다.
+ReccoBeats에는 장르 정보가 없어, Deezer의 "비슷한 아티스트" 곡을 후보에 넣고 그 곡들을 우선합니다.
+첫 조회는 외부 API를 수십 번 호출해 10~30초 걸릴 수 있습니다.
 
 `.env.local`에 `GETSONGBPM_API_KEY`를 넣으면 GetSongBPM(장르 포함)으로 전환됩니다.
 `DATA_SOURCE=demo`로 두면 내장 샘플 곡으로 동작합니다.

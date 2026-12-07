@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { recommend } from "@/lib/recommend";
 
+// 첫 조회는 외부 API를 수십 번 호출해 10~30초 걸릴 수 있다
+export const maxDuration = 60;
+
 export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams;
   const id = p.get("id");

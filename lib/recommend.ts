@@ -1,6 +1,6 @@
 import { scoreSong, targetBpms } from "./match.ts";
 import { getSong, source, songsByTempo } from "./provider.ts";
-import { reccoCandidates } from "./recco.ts";
+import { reccoCandidates, similarArtistSongs, withGenres } from "./recco.ts";
 import type { Recommendation, Song } from "./types.ts";
 
 async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>) {
@@ -26,8 +26,9 @@ export async function recommend(
   tol: number,
   octave: boolean,
 ): Promise<{ seed: Song; results: Recommendation[] }> {
-  const seed = await getSong(id);
-  if (!seed) throw new Error("곡을 찾을 수 없습니다.");
+  const found = await getSong(id);
+  if (!found) throw new Error("곡을 찾을 수 없습니다.");
+  let seed: Song = found;
   if (seed.bpm == null) throw new Error("이 곡은 BPM 정보가 없어 추천할 수 없습니다.");
 
   const same = (s: Song) =>
@@ -41,9 +42,12 @@ export async function recommend(
     const wanted = [seed.bpm, ...(octave ? [seed.bpm * 2, seed.bpm / 2] : [])].filter(
       (b) => b >= 40 && b <= 220,
     );
-    for (const song of await reccoCandidates(seed.id, wanted)) {
-      if (!same(song)) byId.set(song.id, song);
-    }
+    const [recs, similar] = await Promise.all([
+      reccoCandidates(seed.id, wanted),
+      similarArtistSongs(seed).catch(() => []),
+    ]);
+    // 같은 곡이 양쪽에 있으면 "비슷한 아티스트" 표시가 남도록 similar를 뒤에 넣는다
+    for (const song of [...recs, ...similar]) if (!same(song)) byId.set(song.id, song);
   } else {
     const settled = await pool(targetBpms(seed.bpm, tol, octave), 4, songsByTempo);
     if (settled.every((s) => s.status === "rejected")) {
@@ -63,7 +67,10 @@ export async function recommend(
       .filter((r): r is Recommendation => !!r)
       .sort((a, b) => order(b) - order(a) || a.bpmDiff - b.bpmDiff);
 
-  let ranked = rank([...byId.values()]).slice(0, 60);
+  let ranked = rank([...byId.values()]).slice(0, 80);
+
+  // 시드의 장르는 화면 표시용으로 Deezer에서 가져온다
+  if (source === "recco") seed = (await withGenres([seed]))[0];
 
   // 템포 목록에는 키·박자 정보가 빠져 있을 수 있어 상위 후보만 상세 조회로 보강한다.
   if (source === "getsongbpm") {
@@ -77,5 +84,14 @@ export async function recommend(
     ranked = rank(ranked.map((r) => byId.get(r.id)!));
   }
 
-  return { seed, results: ranked.slice(0, 40) };
+  // 같은 곡의 다른 버전(앨범·재발매)은 순위가 높은 하나만 남긴다
+  const seen = new Set<string>();
+  const results = ranked.filter((r) => {
+    const k = `${r.title.toLowerCase()}|${r.artist.toLowerCase()}`;
+    if (seen.has(k) || (r.isrc && seen.has(r.isrc))) return false;
+    seen.add(k);
+    if (r.isrc) seen.add(r.isrc);
+    return true;
+  });
+  return { seed, results: results.slice(0, 40) };
 }

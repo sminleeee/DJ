@@ -1,3 +1,4 @@
+import { genresByIsrc, searchIsrcs, similarArtists } from "./deezer.ts";
 import type { Song } from "./types.ts";
 
 // ReccoBeats (https://reccobeats.com) 클라이언트. API 키가 필요 없다.
@@ -5,17 +6,46 @@ const BASE = "https://api.reccobeats.com/v1";
 const TTL = 1000 * 60 * 60 * 6;
 const cache = new Map<string, { at: number; data: unknown }>();
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// 무료 서비스에 부담을 주지 않도록 동시 요청을 4개로 제한한다.
+let active = 0;
+const waiting: (() => void)[] = [];
+async function slot<T>(fn: () => Promise<T>): Promise<T> {
+  if (active >= 4) await new Promise<void>((r) => waiting.push(r));
+  active++;
+  try {
+    return await fn();
+  } finally {
+    active--;
+    waiting.shift()?.();
+  }
+}
+
 async function call(path: string): Promise<any> {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < TTL) return hit.data;
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!res.ok) throw new Error(`ReccoBeats 요청 실패 (HTTP ${res.status})`);
-  const data = await res.json();
-  cache.set(path, { at: Date.now(), data });
-  return data;
+  for (let attempt = 0; ; attempt++) {
+    const res = await slot(() =>
+      fetch(`${BASE}${path}`, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(20000),
+      }),
+    );
+    if (res.ok) {
+      const data = await res.json();
+      cache.set(path, { at: Date.now(), data });
+      return data;
+    }
+    // 요청 한도(429)나 일시 오류는 잠깐 쉬었다가 두 번까지 재시도
+    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+      const wait = Number(res.headers.get("retry-after")) || 1.5 * (attempt + 1);
+      await sleep(Math.min(wait, 5) * 1000);
+      continue;
+    }
+    console.warn(`ReccoBeats ${res.status}: ${path.slice(0, 80)}`);
+    throw new Error(`ReccoBeats 요청 실패 (HTTP ${res.status})`);
+  }
 }
 
 async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
@@ -58,6 +88,7 @@ function toSong(track: any, f: any): Song {
     popularity: typeof track.popularity === "number" ? track.popularity : null,
     genres: [],
     url: track.href ?? null,
+    isrc: track.isrc ?? null,
   };
 }
 
@@ -73,25 +104,12 @@ async function withFeatures(tracks: any[]): Promise<Song[]> {
   return tracks.map((t) => toSong(t, feats.get(t.id)));
 }
 
-/**
- * ReccoBeats 자체 검색은 제목만 맞춰서 "제목 + 아티스트" 검색이 안 된다.
- * 그래서 Deezer 공개 검색(키 불필요)으로 곡을 찾고, ISRC로 ReccoBeats 곡을 조회한다.
- */
-async function deezerIsrcs(q: string): Promise<string[]> {
-  const res = await fetch(
-    `https://api.deezer.com/search?limit=20&q=${encodeURIComponent(q)}`,
-    { signal: AbortSignal.timeout(10000) },
-  );
-  if (!res.ok) throw new Error(`Deezer 검색 실패 (HTTP ${res.status})`);
-  const data = await res.json();
-  const isrcs = (data?.data ?? []).map((t: any) => t.isrc).filter(Boolean);
-  return [...new Set<string>(isrcs)];
-}
-
+// ReccoBeats 자체 검색은 제목만 맞춰서 "제목 + 아티스트" 검색이 안 된다.
+// 그래서 Deezer 검색으로 곡을 찾고, ISRC로 ReccoBeats 곡을 조회한다.
 export async function reccoSearch(q: string): Promise<Song[]> {
   let tracks: any[] = [];
   try {
-    const isrcs = await deezerIsrcs(q);
+    const isrcs = await searchIsrcs(q);
     if (isrcs.length) {
       const data = await call(`/track?ids=${isrcs.join(",")}`);
       const byIsrc = new Map<string, any>();
@@ -130,4 +148,36 @@ export async function reccoCandidates(seedId: string, wanted: number[]): Promise
   const byId = new Map<string, any>();
   for (const l of lists) for (const t of l?.content ?? []) byId.set(t.id, t);
   return withFeatures([...byId.values()]);
+}
+
+/** Deezer 앨범 장르를 붙인다. ISRC가 없거나 조회에 실패한 곡은 그대로 둔다. */
+export async function withGenres<T extends Song>(songs: T[]): Promise<T[]> {
+  return Promise.all(
+    songs.map(async (s) =>
+      s.isrc && !s.genres.length ? { ...s, genres: await genresByIsrc(s.isrc) } : s,
+    ),
+  );
+}
+
+/**
+ * 비슷한 아티스트(Deezer 기준)의 곡을 ReccoBeats에서 모은다.
+ * 추천 API는 장르를 가리지 않아서, 같은 장르·분위기의 후보는 이쪽에서 확보한다.
+ */
+export async function similarArtistSongs(seed: Song): Promise<Song[]> {
+  if (!seed.isrc) return [];
+  const names = await similarArtists(seed.isrc, 8).catch(() => []);
+  const lists = await pool(names, 4, async (name) => {
+    const found = await call(`/artist/search?searchText=${encodeURIComponent(name)}&size=5`);
+    const artist = (found?.content ?? []).find(
+      (a: any) => String(a.name).toLowerCase() === name.toLowerCase(),
+    );
+    if (!artist) return [];
+    const pages = await pool([0, 1], 2, (p) =>
+      call(`/artist/${artist.id}/track?size=50&page=${p}`),
+    );
+    return pages.flatMap((p) => p?.content ?? []);
+  });
+  const byId = new Map<string, any>();
+  for (const l of lists) for (const t of l) byId.set(t.id, t);
+  return (await withFeatures([...byId.values()])).map((s) => ({ ...s, related: true }));
 }
