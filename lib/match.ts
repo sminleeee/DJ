@@ -106,7 +106,7 @@ export function genreScore(a: string[], b: string[]): number {
   if (fa.some((f) => fb.includes(f))) return 0.7;
   // 셋에서 자주 섞어 트는 인접 장르
   if (NEIGHBORS.some(([x, y]) => (fa.includes(x) && fb.includes(y)) || (fa.includes(y) && fb.includes(x)))) {
-    return 0.45;
+    return 0.3;
   }
   return 0;
 }
@@ -143,7 +143,8 @@ function closeness(a?: number | null, b?: number | null): number | null {
 
 /** 느낌: 장르 정보가 있으면 장르 겹침, 없으면 분위기(밝기) 근접도. */
 export function feelScore(seed: Song, cand: Song): number {
-  if (cand.related) return 1;
+  // 비슷한 아티스트의 곡이거나, 사람들이 기준 곡과 함께 듣는 곡이면 느낌이 맞는 것으로 본다
+  if (cand.related || cand.together) return 1;
   if (seed.genres.length && cand.genres.length) return genreScore(seed.genres, cand.genres);
   // 시드 장르는 아는데 후보 장르를 모르면, 장르가 확인된 곡보다 앞서지 않게 낮은 중립값
   if (seed.genres.length) return 0.3;
@@ -167,6 +168,15 @@ export const sharesArtist = (a: { artist: string }, b: { artist: string }) => {
 /** 연주곡으로 보는 기준 (ReccoBeats의 instrumentalness, 0~100) */
 export const INSTRUMENTAL_MIN = 70;
 const isInstrumental = (s: Song) => (s.instrumental ?? 0) >= INSTRUMENTAL_MIN;
+
+/**
+ * 양쪽 장르를 다 아는데 다를 때 매칭 점수에 곱하는 값.
+ * 인접 장르(R&B↔힙합 등)는 0.85, 전혀 다른 장르는 0.7. 비슷한 아티스트·함께 듣는 곡은 깎지 않는다.
+ */
+function genreMismatchFactor(seed: Song, cand: Song, feel: number): number {
+  if (cand.related || cand.together || !seed.genres.length || !cand.genres.length) return 1;
+  return feel >= 0.7 ? 1 : feel > 0 ? 0.85 : 0.7;
+}
 
 export function scoreSong(
   seed: Song,
@@ -198,7 +208,9 @@ export function scoreSong(
       WEIGHTS.genre * parts.genre +
       WEIGHTS.key * parts.key) *
     // 같은 가수의 곡은 보통 이어 틀지 않으므로 크게 감점한다
-    (sharesArtist(seed, cand) ? SAME_ARTIST_FACTOR : 1);
+    (sharesArtist(seed, cand) ? SAME_ARTIST_FACTOR : 1) *
+    // 장르가 확인됐는데 다르면, BPM·키가 잘 맞아도 위로 올라오지 못하게 전체 점수를 깎는다
+    genreMismatchFactor(seed, cand, parts.genre);
   const score =
     parts.popularity != null
       ? (1 - POPULARITY_WEIGHT) * match + POPULARITY_WEIGHT * 100 * parts.popularity

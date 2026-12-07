@@ -139,3 +139,23 @@ test("가사 없는 연주곡은 빼고, 기준 곡이 연주곡이면 둔다", 
   assert.ok(scoreSong(song({}), song({ instrumental: 20 }), 3, true));
   assert.ok(scoreSong(song({ instrumental: 80 }), beat, 3, true));
 });
+
+test("함께 듣는 곡은 장르를 몰라도 느낌 점수 만점", () => {
+  const seed = song({ genres: ["R&B"] });
+  const plain = scoreSong(seed, song({}), 3, true)!;
+  const together = scoreSong(seed, song({ together: true }), 3, true)!;
+  assert.equal(together.parts.genre, 1);
+  assert.ok(together.match > plain.match);
+});
+
+test("장르가 확인됐는데 다르면 전체 점수를 깎는다", () => {
+  const seed = song({ genres: ["R&B"] });
+  const unknown = scoreSong(seed, song({}), 3, true)!;
+  const same = scoreSong(seed, song({ genres: ["R&B"] }), 3, true)!;
+  const near = scoreSong(seed, song({ genres: ["Rap/Hip Hop"] }), 3, true)!;
+  const far = scoreSong(seed, song({ genres: ["Indian Music"] }), 3, true)!;
+  assert.ok(same.match > unknown.match && unknown.match > near.match && near.match > far.match);
+  // 비슷한 아티스트의 곡은 장르가 달라도 깎지 않는다
+  const related = scoreSong(seed, song({ genres: ["Rap/Hip Hop"], related: true }), 3, true)!;
+  assert.ok(related.match > same.match - 0.01);
+});

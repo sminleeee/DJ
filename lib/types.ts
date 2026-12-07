@@ -19,6 +19,8 @@ export interface Song {
   isrc?: string | null;
   /** 기준 곡과 비슷한 아티스트의 곡인지 */
   related?: boolean;
+  /** ListenBrainz 청취 기록 기준으로 기준 곡과 함께 듣는 곡 */
+  together?: boolean;
   /** 보컬이 없는 연주곡일 가능성 (0~100) */
   instrumental?: number | null;
   /** ReccoBeats에 없어서 미리듣기 음원을 직접 분석한 곡 */

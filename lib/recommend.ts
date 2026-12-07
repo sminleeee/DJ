@@ -1,6 +1,6 @@
 import { isSameSong, scoreSong, targetBpms } from "./match.ts";
 import { getSong, source, songsByTempo } from "./provider.ts";
-import { reccoCandidates, similarArtistSongs, withCovers, withGenres } from "./recco.ts";
+import { listenedTogetherSongs, reccoCandidates, similarArtistSongs, withCovers, withGenres } from "./recco.ts";
 import type { Recommendation, Song } from "./types.ts";
 
 async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>) {
@@ -20,6 +20,9 @@ async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>) {
   );
   return out;
 }
+
+/** 장르를 조회할 상위 후보 수 (Deezer 조회가 곡당 최대 2번 들어 너무 늘리면 느려진다) */
+const GENRE_CHECK = 60;
 
 export async function recommend(
   id: string,
@@ -41,10 +44,11 @@ export async function recommend(
       (b) => b >= 40 && b <= 220,
     );
     // 시드 장르(화면 표시용)까지 한꺼번에 병렬로 가져온다
-    const [recs, similar, seeded] = await Promise.all([
+    const [recs, similar, together, seeded] = await Promise.all([
       // 직접 분석한 곡은 ReccoBeats에 없어 추천 API를 쓸 수 없다 (비슷한 아티스트 곡만 후보)
       seed.analyzed ? ([] as Song[]) : reccoCandidates(seed.id, wanted).catch((): Song[] => []),
       similarArtistSongs(seed).catch(() => []),
+      listenedTogetherSongs(seed).catch((): Song[] => []),
       withGenres([seed]),
     ]);
     if (!recs.length && !similar.length) throw new Error("추천 후보를 가져오지 못했습니다.");
@@ -60,6 +64,8 @@ export async function recommend(
     }
     // 같은 곡이 양쪽에 있으면 "비슷한 아티스트" 표시가 남도록 similar를 뒤에 넣는다
     for (const song of [...recs, ...similar]) if (!same(song)) byId.set(song.id, song);
+    // 함께 듣는 곡은 이미 있는 후보의 "비슷한 아티스트" 표시를 지우지 않게 겹쳐 넣는다
+    for (const song of together) if (!same(song)) byId.set(song.id, { ...byId.get(song.id), ...song });
   } else {
     const settled = await pool(targetBpms(seed.bpm, tol, octave), 4, songsByTempo);
     if (settled.every((s) => s.status === "rejected")) {
@@ -89,6 +95,13 @@ export async function recommend(
         byId.set(need[i].id, { ...byId.get(need[i].id)!, ...d.value });
       }
     });
+    ranked = rank(ranked.map((r) => byId.get(r.id)!));
+  }
+
+  // 상위 후보의 장르를 조회해 다시 줄을 세운다. 장르를 모르면 BPM·키만 맞는 전혀 다른 느낌의 곡이 올라온다.
+  if (source === "recco" && seed.genres.length) {
+    const head = await withGenres(ranked.slice(0, GENRE_CHECK).map((r) => byId.get(r.id)!), 6000);
+    for (const song of head) byId.set(song.id, song);
     ranked = rank(ranked.map((r) => byId.get(r.id)!));
   }
 

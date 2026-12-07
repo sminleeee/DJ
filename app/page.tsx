@@ -212,6 +212,7 @@ export default function Home() {
                         {r.key} · {r.camelot}
                       </span>
                     )}
+                    {r.together && <span className="tag ok">함께 듣는 곡</span>}
                     {r.related && <span className="tag ok">비슷한 아티스트</span>}
                     {r.genres.slice(0, 3).map((g) => <span className="tag" key={g}>{g}</span>)}
                     {r.energy != null && <span className="tag">에너지 {r.energy}</span>}

@@ -134,3 +134,17 @@ export async function coverByIsrc(isrc: string): Promise<string | null> {
   const track = await get(`/track/isrc:${encodeURIComponent(isrc)}`).catch(() => null);
   return track?.album?.cover_medium ?? null;
 }
+
+/** 가수와 제목으로 곡을 찾아 ISRC를 돌려준다. 못 찾으면 null. */
+export async function findIsrc(artist: string, title: string): Promise<string | null> {
+  const clean = (s: string) => s.replace(/"/g, "");
+  const strict = `artist:"${clean(artist)}" track:"${clean(title)}"`;
+  const exact = await get(`/search?limit=1&q=${encodeURIComponent(strict)}`).catch(() => null);
+  if (exact?.data?.[0]?.isrc) return exact.data[0].isrc;
+  // 조건 검색이 빈 결과를 줄 때가 있어, 일반 검색에서 가수 이름이 같은 첫 곡을 고른다
+  const loose = await get(`/search?limit=5&q=${encodeURIComponent(`${artist} ${title}`)}`).catch(() => null);
+  const hit = (loose?.data ?? []).find(
+    (t: any) => String(t.artist?.name ?? "").toLowerCase() === artist.toLowerCase(),
+  );
+  return hit?.isrc ?? null;
+}

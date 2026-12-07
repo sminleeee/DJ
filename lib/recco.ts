@@ -1,4 +1,5 @@
-import { coverByIsrc, genresByIsrc, searchTracks, similarArtists, trackByIsrc, type Hit } from "./deezer.ts";
+import { coverByIsrc, findIsrc, genresByIsrc, searchTracks, similarArtists, trackByIsrc, type Hit } from "./deezer.ts";
+import { listenedTogether } from "./listenbrainz.ts";
 import { isCoverVersion, isSameSong } from "./match.ts";
 import { analyzePreview } from "./preview.ts";
 import { spotifyEnabled, spotifySearch } from "./spotify.ts";
@@ -302,11 +303,17 @@ export async function withCovers<T extends Song>(songs: T[]): Promise<T[]> {
 }
 
 /** Deezer 앨범 장르를 붙인다. ISRC가 없거나 조회에 실패한 곡은 그대로 둔다. */
-export async function withGenres<T extends Song>(songs: T[]): Promise<T[]> {
+export async function withGenres<T extends Song>(songs: T[], maxWaitMs?: number): Promise<T[]> {
+  // 여러 곡을 한꺼번에 볼 때는 정해진 시간 안에 못 찾은 곡을 장르 없이 둔다
+  const giveUp = maxWaitMs
+    ? new Promise<string[]>((r) => setTimeout(() => r([]), maxWaitMs))
+    : null;
   return Promise.all(
-    songs.map(async (s) =>
-      s.isrc && !s.genres.length ? { ...s, genres: await genresByIsrc(s.isrc) } : s,
-    ),
+    songs.map(async (s) => {
+      if (!s.isrc || s.genres.length) return s;
+      const genres = await (giveUp ? Promise.race([genresByIsrc(s.isrc), giveUp]) : genresByIsrc(s.isrc));
+      return genres.length ? { ...s, genres } : s;
+    }),
   );
 }
 
@@ -333,4 +340,26 @@ export async function similarArtistSongs(seed: Song): Promise<Song[]> {
   const byId = new Map<string, any>();
   for (const l of lists) for (const t of l) byId.set(t.id, t);
   return (await withFeatures(known([...byId.values()]))).map((s) => ({ ...s, related: true }));
+}
+
+/**
+ * 사람들이 기준 곡과 함께 듣는 곡(ListenBrainz 기준)을 ReccoBeats에서 찾아 온다.
+ * ListenBrainz는 제목·가수만 알려주므로 Deezer에서 ISRC를 찾고, 그 ISRC로 ReccoBeats 곡을 조회한다.
+ */
+export async function listenedTogetherSongs(seed: Song): Promise<Song[]> {
+  if (!seed.isrc) return [];
+  const similar = await listenedTogether(seed.isrc, 30);
+  const isrcs = [...new Set(await pool(similar, 5, (t) => findIsrc(t.artist, t.title)))].filter(
+    (i): i is string => !!i,
+  );
+  if (!isrcs.length) return [];
+  const data = await call(`/track?ids=${isrcs.slice(0, 40).join(",")}`);
+  // 같은 ISRC로 중복 레코드가 여럿 있으면 가장 인기 있는(대표) 레코드를 고른다
+  const byIsrc = new Map<string, any>();
+  for (const t of data?.content ?? []) {
+    const prev = byIsrc.get(t.isrc);
+    if (!prev || (t.popularity ?? 0) > (prev.popularity ?? 0)) byIsrc.set(t.isrc, t);
+  }
+  const tracks = [...byIsrc.values()].filter(original);
+  return (await withFeatures(tracks)).map((s) => ({ ...s, together: true }));
 }
