@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { baseTitle, bpmMatch, camelot, isCoverVersion, isSameSong, keyScore, scoreSong, targetBpms } from "./match.ts";
+import { seedGenres } from "./recommend.ts";
 import type { Song } from "./types.ts";
 
 // 같은 가수 감점이 다른 테스트에 섞이지 않도록 곡마다 다른 가수를 기본값으로 준다
@@ -158,4 +159,17 @@ test("장르가 확인됐는데 다르면 전체 점수를 깎는다", () => {
   // 비슷한 아티스트의 곡은 장르가 달라도 깎지 않는다
   const related = scoreSong(seed, song({ genres: ["Rap/Hip Hop"], related: true }), 3, true)!;
   assert.ok(related.match > same.match - 0.01);
+});
+
+test("기준 곡 장르는 비슷한 아티스트 곡으로 검증해 바로잡는다", () => {
+  const rel = (genres: string[]) => song({ related: true, genres });
+  const circle = [rel(["R&B"]), rel(["R&B"]), rel(["Alternative", "R&B"]), rel(["Rap/Hip Hop"]), rel(["Dance"])];
+  // 주변에 Pop이 없으면 가장 흔한 장르로 바꾼다
+  assert.deepEqual(seedGenres(["Pop"], circle), ["R&B"]);
+  // 주변에서도 확인되는 장르는 그대로 둔다
+  assert.deepEqual(seedGenres(["R&B"], circle), ["R&B"]);
+  // 버금가게 흔한 장르가 있으면 둘 다 쓴다
+  assert.deepEqual(seedGenres(["Pop"], [...circle, rel(["Rap/Hip Hop"])]), ["R&B", "Rap/Hip Hop"]);
+  // 비교할 곡이 적으면 건드리지 않는다
+  assert.deepEqual(seedGenres(["Pop"], circle.slice(0, 3)), ["Pop"]);
 });

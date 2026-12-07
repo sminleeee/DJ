@@ -22,7 +22,25 @@ async function pool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>) {
 }
 
 /** 장르를 조회할 상위 후보 수 (Deezer 조회가 곡당 최대 2번 들어 너무 늘리면 느려진다) */
-const GENRE_CHECK = 60;
+const GENRE_CHECK = 120;
+
+/**
+ * 기준 곡의 장르를 비슷한 아티스트들의 곡으로 검증한다.
+ * 앨범 장르가 실제 계열과 다르게 붙은 곡이 있어서(예: R&B 곡인데 "Pop"),
+ * 비슷한 아티스트 곡 중 그 장르가 거의 없으면 그들 사이에서 가장 흔한 장르(최대 2개)로 바꾼다.
+ */
+export function seedGenres(own: string[], candidates: Song[]): string[] {
+  const related = candidates.filter((c) => c.related && c.genres.length);
+  if (related.length < 5) return own;
+  const count = new Map<string, number>();
+  for (const c of related) for (const g of c.genres) count.set(g, (count.get(g) ?? 0) + 1);
+  const supported = own.filter((g) => (count.get(g) ?? 0) / related.length >= 0.15);
+  if (supported.length) return supported;
+  // 가장 흔한 장르와, 그에 버금가게(60% 이상) 흔한 장르 하나까지 쓴다 (예: 힙합과 R&B가 섞인 계열)
+  const sorted = [...count.entries()].sort((a, b) => b[1] - a[1]);
+  if (!sorted.length) return own;
+  return sorted.slice(0, 2).filter(([, n]) => n >= sorted[0][1] * 0.6).map(([g]) => g);
+}
 
 export async function recommend(
   id: string,
@@ -100,8 +118,13 @@ export async function recommend(
 
   // 상위 후보의 장르를 조회해 다시 줄을 세운다. 장르를 모르면 BPM·키만 맞는 전혀 다른 느낌의 곡이 올라온다.
   if (source === "recco" && seed.genres.length) {
-    const head = await withGenres(ranked.slice(0, GENRE_CHECK).map((r) => byId.get(r.id)!), 6000);
+    // 비슷한 아티스트·함께 듣는 곡은 장르와 상관없이 느낌 만점이라, 기준 곡 장르를 검증할 만큼만 조회하고
+    // 나머지 조회는 장르로 판단해야 하는 곡에 쓴다.
+    let known = 0;
+    const toCheck = ranked.slice(0, GENRE_CHECK).filter((r) => !(r.related || r.together) || known++ < 15);
+    const head = await withGenres(toCheck.map((r) => byId.get(r.id)!), 8000);
     for (const song of head) byId.set(song.id, song);
+    seed = { ...seed, genres: seedGenres(seed.genres, head) };
     ranked = rank(ranked.map((r) => byId.get(r.id)!));
   }
 
@@ -115,6 +138,7 @@ export async function recommend(
   // 2단계: 매칭 점수 상위 40곡으로 추린 뒤, 그 안에서만 인기도를 섞은 점수로 정렬한다
   const top = results.slice(0, 40).sort((a, b) => b.score - a.score || b.match - a.match);
   if (source !== "recco") return { seed, results: top };
-  const [withCover, ...covered] = await withCovers<Song>([seed, ...top]);
+  // 화면에 장르 표시가 빠지지 않도록, 보여줄 곡 중 아직 장르를 안 본 곡을 커버와 함께 채운다
+  const [withCover, ...covered] = await withCovers<Song>(await withGenres<Song>([seed, ...top], 3000));
   return { seed: withCover, results: covered as Recommendation[] };
 }

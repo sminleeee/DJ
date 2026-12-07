@@ -12,11 +12,11 @@ const cache = new Map<string, { at: number; data: unknown }>();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// 무료 서비스에 부담을 주지 않도록 동시 요청을 6개로 제한한다.
+// 무료 서비스에 부담을 주지 않도록 동시 요청을 4개로 제한한다 (6개일 때 요청 한도 429에 자주 걸렸다).
 let active = 0;
 const waiting: (() => void)[] = [];
 async function slot<T>(fn: () => Promise<T>): Promise<T> {
-  if (active >= 6) await new Promise<void>((r) => waiting.push(r));
+  if (active >= 4) await new Promise<void>((r) => waiting.push(r));
   active++;
   try {
     return await fn();
@@ -318,12 +318,12 @@ export async function withGenres<T extends Song>(songs: T[], maxWaitMs?: number)
 }
 
 /**
- * 비슷한 아티스트(Deezer 기준)의 곡을 ReccoBeats에서 모은다.
+ * 비슷한 아티스트(Deezer 기준, 12팀)의 곡을 ReccoBeats에서 모은다.
  * 추천 API는 장르를 가리지 않아서, 같은 장르·분위기의 후보는 이쪽에서 확보한다.
  */
 export async function similarArtistSongs(seed: Song): Promise<Song[]> {
   if (!seed.isrc) return [];
-  const names = await similarArtists(seed.isrc, 7).catch((): string[] => []);
+  const names = await similarArtists(seed.isrc, 12).catch((): string[] => []);
   const lists = await pool(names, 6, async (name) => {
     // 시드 아티스트와 가장 비슷한 3팀은 100곡, 나머지는 50곡만 본다
     const pageCount = names.indexOf(name) < 4 ? 2 : 1;
