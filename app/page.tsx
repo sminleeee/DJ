@@ -173,7 +173,7 @@ export default function Home() {
             <label>
               BPM 허용 범위
               <select value={tol} onChange={(e) => setTol(+e.target.value)}>
-                {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>±{n}</option>)}
+                {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>±{n}</option>)}
               </select>
             </label>
             <label>

@@ -88,6 +88,7 @@ function toSong(track: any, f: any): Song {
     danceability: pct(f?.danceability),
     energy: pct(f?.energy),
     valence: pct(f?.valence),
+    instrumental: pct(f?.instrumentalness),
     popularity: typeof track.popularity === "number" ? track.popularity : null,
     genres: [],
     url: track.href ?? null,

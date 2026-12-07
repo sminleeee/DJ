@@ -19,6 +19,8 @@ export interface Song {
   isrc?: string | null;
   /** 기준 곡과 비슷한 아티스트의 곡인지 */
   related?: boolean;
+  /** 보컬이 없는 연주곡일 가능성 (0~100) */
+  instrumental?: number | null;
   /** ReccoBeats에 없어서 미리듣기 음원을 직접 분석한 곡 */
   analyzed?: boolean;
   /** 곡을 들을 수 있는 링크 */

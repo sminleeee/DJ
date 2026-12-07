@@ -164,6 +164,10 @@ export const sharesArtist = (a: { artist: string }, b: { artist: string }) => {
   return artistSet(a.artist).some((n) => names.includes(n));
 };
 
+/** 연주곡으로 보는 기준 (ReccoBeats의 instrumentalness, 0~100) */
+export const INSTRUMENTAL_MIN = 70;
+const isInstrumental = (s: Song) => (s.instrumental ?? 0) >= INSTRUMENTAL_MIN;
+
 export function scoreSong(
   seed: Song,
   cand: Song,
@@ -174,6 +178,8 @@ export function scoreSong(
   const { diff, relation } = bpmMatch(seed.bpm, cand.bpm);
   if (diff > tol + 1e-9) return null;
   if (!octave && relation !== "same") return null;
+  // 가사 없는 연주곡은 뺀다. 기준 곡이 연주곡이면 연주곡끼리 이어 틀 수 있으니 그대로 둔다
+  if (isInstrumental(cand) && !isInstrumental(seed)) return null;
 
   // 차이 0 → 1.0, 허용 한계 → 0.4. 두 배/절반 관계는 약간 감점.
   const bpm = (1 - 0.6 * (diff / Math.max(tol, 1))) * (relation === "same" ? 1 : 0.92);

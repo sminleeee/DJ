@@ -132,3 +132,10 @@ test("같은 가수의 곡은 피처링으로만 겹쳐도 크게 감점", () =>
   assert.ok(Math.abs(same.match - other.match * 0.6) < 0.1);
   assert.equal(feat.match, same.match);
 });
+
+test("가사 없는 연주곡은 빼고, 기준 곡이 연주곡이면 둔다", () => {
+  const beat = song({ instrumental: 90 });
+  assert.equal(scoreSong(song({ instrumental: 10 }), beat, 3, true), null);
+  assert.ok(scoreSong(song({}), song({ instrumental: 20 }), 3, true));
+  assert.ok(scoreSong(song({ instrumental: 80 }), beat, 3, true));
+});
