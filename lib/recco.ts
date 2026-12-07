@@ -152,6 +152,20 @@ export async function reccoSearch(q: string): Promise<Song[]> {
   // 인기도 10 미만은 대부분 이름에 표시가 없는 커버·무명 버전이라, 다른 결과가 있으면 뺀다
   const popular = picked.filter((t) => (t.popularity ?? 0) >= 10);
   if (popular.length) picked = popular;
+  // 같은 곡이 앨범·싱글별로 따로 등록돼 있으면 가장 인기 있는 하나만, 처음 나온 자리에 남긴다
+  const best = new Map<string, any>();
+  for (const t of picked) {
+    const k = versionKey(t);
+    const prev = best.get(k);
+    if (!prev || (t.popularity ?? 0) > (prev.popularity ?? 0)) best.set(k, t);
+  }
+  const seen = new Set<string>();
+  picked = picked.flatMap((t) => {
+    const k = versionKey(t);
+    if (seen.has(k)) return [];
+    seen.add(k);
+    return [best.get(k)];
+  });
   let songs = await withFeatures(picked);
   // Spotify 검색은 관련도 순서를 그대로 쓰고, 그 외에는 인기순으로 정렬한다
   if (!fromSpotify) songs.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
@@ -188,6 +202,13 @@ export async function reccoCandidates(seedId: string, wanted: number[]): Promise
   for (const l of lists) for (const t of l?.content ?? []) byId.set(t.id, t);
   return withFeatures(known([...byId.values()]));
 }
+
+/** 제목과 아티스트 구성이 같으면 같은 곡으로 본다. */
+const versionKey = (t: any) =>
+  `${String(t.trackTitle ?? "").trim().toLowerCase()}|${(t.artists ?? [])
+    .map((a: any) => String(a.name).toLowerCase())
+    .sort()
+    .join(",")}`;
 
 const original = (t: any) =>
   !isCoverVersion(String(t.trackTitle ?? ""), (t.artists ?? []).map((a: any) => a.name).join(", "));
