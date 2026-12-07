@@ -124,11 +124,11 @@ test("버전만 다른 같은 곡 판별", () => {
   assert.ok(!isSameSong(seed, { title: "Snooze", artist: "SZA" }));
 });
 
-test("같은 가수의 곡은 크게 감점, 피처링으로만 겹치면 그대로", () => {
+test("같은 가수의 곡은 피처링으로만 겹쳐도 크게 감점", () => {
   const seed = song({ artist: "SZA" });
   const other = scoreSong(seed, song({ artist: "Summer Walker" }), 3, true)!;
   const same = scoreSong(seed, song({ artist: "SZA, Doja Cat" }), 3, true)!;
   const feat = scoreSong(seed, song({ artist: "Doja Cat, SZA" }), 3, true)!;
   assert.ok(Math.abs(same.match - other.match * 0.6) < 0.1);
-  assert.equal(feat.match, other.match);
+  assert.equal(feat.match, same.match);
 });

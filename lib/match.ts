@@ -154,12 +154,15 @@ export function feelScore(seed: Song, cand: Song): number {
  * BPM 허용 범위를 벗어나면 null.
  * match는 곡을 추릴 때 쓰는 매칭 점수, score는 여기에 인기도를 섞은 정렬용 점수.
  */
-/** 대표(첫 번째) 아티스트가 기준 곡과 같으면 매칭 점수에 곱하는 값 */
+/** 기준 곡과 가수가 한 명이라도 겹치면(피처링 포함) 매칭 점수에 곱하는 값 */
 export const SAME_ARTIST_FACTOR = 0.6;
 
-const mainArtist = (artist: string) => artist.split(",")[0].trim().toLowerCase();
-export const sameMainArtist = (a: { artist: string }, b: { artist: string }) =>
-  !!mainArtist(a.artist) && mainArtist(a.artist) === mainArtist(b.artist);
+const artistSet = (artist: string) =>
+  artist.split(",").map((a) => a.trim().toLowerCase()).filter(Boolean);
+export const sharesArtist = (a: { artist: string }, b: { artist: string }) => {
+  const names = artistSet(b.artist);
+  return artistSet(a.artist).some((n) => names.includes(n));
+};
 
 export function scoreSong(
   seed: Song,
@@ -189,7 +192,7 @@ export function scoreSong(
       WEIGHTS.genre * parts.genre +
       WEIGHTS.key * parts.key) *
     // 같은 가수의 곡은 보통 이어 틀지 않으므로 크게 감점한다
-    (sameMainArtist(seed, cand) ? SAME_ARTIST_FACTOR : 1);
+    (sharesArtist(seed, cand) ? SAME_ARTIST_FACTOR : 1);
   const score =
     parts.popularity != null
       ? (1 - POPULARITY_WEIGHT) * match + POPULARITY_WEIGHT * 100 * parts.popularity
