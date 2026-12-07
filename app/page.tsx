@@ -125,6 +125,7 @@ export default function Home() {
                   </div>
                   {s.popularity != null && <span className="tag">인기 {s.popularity}</span>}
                   {s.bpm && <span className="tag bpm">{s.bpm} BPM</span>}
+                  {!s.bpm && s.id.startsWith("isrc:") && <span className="tag">고르면 BPM 분석</span>}
                 </button>
               </li>
             ))}
@@ -145,6 +146,7 @@ export default function Home() {
               <div className="artist">{seed.artist}</div>
               <div className="tags">
                 <span className="tag bpm">{seed.bpm} BPM</span>
+                {seed.analyzed && <span className="tag">미리듣기로 분석 · 키 정보 없음</span>}
                 {seed.key && <span className="tag">{seed.key} · {camelot(seed.key)}</span>}
                 {seed.timeSig && <span className="tag">{seed.timeSig}</span>}
                 {seed.genres.map((g) => <span className="tag" key={g}>{g}</span>)}

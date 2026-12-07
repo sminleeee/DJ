@@ -6,9 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test --experimental-strip-types lib/match.test.ts"
+    "test": "node --test --experimental-strip-types lib/match.test.ts lib/tempo.test.ts"
   },
   "dependencies": {
+    "mpg123-decoder": "^1.0.3",
     "next": "^16.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

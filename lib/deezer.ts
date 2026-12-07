@@ -47,10 +47,48 @@ async function fetchJson(path: string): Promise<any> {
   return null;
 }
 
-export async function searchIsrcs(q: string): Promise<string[]> {
+export interface Hit {
+  isrc: string;
+  title: string;
+  artist: string;
+  url: string | null;
+  popularity: number | null;
+  /** Spotify 검색 결과일 때의 Spotify 트랙 ID */
+  spotifyId?: string;
+}
+
+/** 검색어에 맞는 곡을 관련도 순으로 돌려준다 (ISRC 중복 제거). */
+export async function searchTracks(q: string): Promise<Hit[]> {
   const data = await get(`/search?limit=30&q=${encodeURIComponent(q)}`);
-  const isrcs = (data?.data ?? []).map((t: any) => t.isrc).filter(Boolean);
-  return [...new Set<string>(isrcs)];
+  const seen = new Set<string>();
+  const hits: Hit[] = [];
+  for (const t of data?.data ?? []) {
+    if (!t.isrc || seen.has(t.isrc)) continue;
+    seen.add(t.isrc);
+    hits.push({
+      isrc: String(t.isrc),
+      title: String(t.title ?? ""),
+      artist: String(t.artist?.name ?? ""),
+      url: t.link ?? null,
+      popularity: null,
+    });
+  }
+  return hits;
+}
+
+/** ISRC로 곡의 제목·아티스트·30초 미리듣기 주소를 찾는다. Deezer에 없으면 null. */
+export async function trackByIsrc(
+  isrc: string,
+): Promise<{ title: string; artist: string; url: string | null; preview: string | null } | null> {
+  const t = await get(`/track/isrc:${encodeURIComponent(isrc)}`);
+  if (!t?.id) return null;
+  const names = (t.contributors ?? []).map((a: any) => String(a.name)).filter(Boolean);
+  return {
+    title: String(t.title ?? ""),
+    artist: names.length ? names.join(", ") : String(t.artist?.name ?? ""),
+    url: t.link ?? null,
+    preview: t.preview || null,
+  };
 }
 
 /** ISRC로 찾은 곡의 아티스트와 비슷한 아티스트 이름들 (시드 아티스트 포함, 앞쪽이 더 비슷함). */

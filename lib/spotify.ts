@@ -1,3 +1,5 @@
+import type { Hit } from "./deezer.ts";
+
 // Spotify 검색 (선택 사항). SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET 이 있을 때만 쓴다.
 // 사용자 로그인이 필요 없는 Client Credentials 방식으로 곡 검색만 한다.
 const ID = process.env.SPOTIFY_CLIENT_ID;
@@ -24,8 +26,8 @@ async function getToken(): Promise<string> {
   return token.value;
 }
 
-/** 검색어에 맞는 Spotify 트랙 ID를 관련도 순으로 돌려준다. */
-export async function spotifySearchIds(q: string): Promise<string[]> {
+/** 검색어에 맞는 Spotify 곡을 관련도 순으로 돌려준다. */
+export async function spotifySearch(q: string): Promise<Hit[]> {
   const res = await fetch(
     `https://api.spotify.com/v1/search?type=track&limit=10&q=${encodeURIComponent(q)}`,
     { headers: { Authorization: `Bearer ${await getToken()}` }, signal: AbortSignal.timeout(10000) },
@@ -35,5 +37,14 @@ export async function spotifySearchIds(q: string): Promise<string[]> {
     throw new Error(`Spotify 검색 실패 (HTTP ${res.status})`);
   }
   const data = await res.json();
-  return (data?.tracks?.items ?? []).map((t: any) => String(t.id)).filter(Boolean);
+  return (data?.tracks?.items ?? [])
+    .filter((t: any) => t?.id)
+    .map((t: any) => ({
+      spotifyId: String(t.id),
+      isrc: String(t.external_ids?.isrc ?? ""),
+      title: String(t.name ?? ""),
+      artist: (t.artists ?? []).map((a: any) => a.name).join(", "),
+      url: t.external_urls?.spotify ?? null,
+      popularity: typeof t.popularity === "number" ? t.popularity : null,
+    }));
 }

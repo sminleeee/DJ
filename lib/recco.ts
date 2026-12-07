@@ -1,6 +1,7 @@
-import { genresByIsrc, searchIsrcs, similarArtists } from "./deezer.ts";
-import { isCoverVersion } from "./match.ts";
-import { spotifyEnabled, spotifySearchIds } from "./spotify.ts";
+import { genresByIsrc, searchTracks, similarArtists, trackByIsrc, type Hit } from "./deezer.ts";
+import { isCoverVersion, isSameSong } from "./match.ts";
+import { analyzePreview } from "./preview.ts";
+import { spotifyEnabled, spotifySearch } from "./spotify.ts";
 import type { Song } from "./types.ts";
 
 // ReccoBeats (https://reccobeats.com) 클라이언트. API 키가 필요 없다.
@@ -111,39 +112,40 @@ async function withFeatures(tracks: any[]): Promise<Song[]> {
 // 없으면 Deezer 검색으로 곡을 찾아 ISRC로 ReccoBeats 곡을 조회한다.
 export async function reccoSearch(q: string): Promise<Song[]> {
   let tracks: any[] = [];
+  let hits: Hit[] = [];
   let fromSpotify = false;
   if (spotifyEnabled) {
     try {
-      const ids = await spotifySearchIds(q);
-      if (ids.length) {
-        const data = await call(`/track?ids=${ids.join(",")}`);
+      hits = await spotifySearch(q);
+      if (hits.length) {
+        const data = await call(`/track?ids=${hits.map((h) => h.spotifyId).join(",")}`);
         const bySpotifyId = new Map<string, any>();
-        for (const t of data?.content ?? []) {
-          bySpotifyId.set(String(t.href ?? "").split("/").pop() ?? "", t);
-        }
-        tracks = ids.map((i) => bySpotifyId.get(i)).filter(Boolean);
-        fromSpotify = tracks.length > 0;
+        for (const t of data?.content ?? []) bySpotifyId.set(spotifyIdOf(t.href), t);
+        tracks = hits.map((h) => bySpotifyId.get(h.spotifyId!)).filter(Boolean);
+        fromSpotify = true;
       }
     } catch {
       // Spotify가 안 되면 아래 Deezer 검색으로 대체
+      hits = [];
     }
   }
-  if (!tracks.length) try {
-    const isrcs = await searchIsrcs(q);
-    if (isrcs.length) {
-      const data = await call(`/track?ids=${isrcs.join(",")}`);
+  if (!hits.length) try {
+    hits = await searchTracks(q);
+    if (hits.length) {
+      const data = await call(`/track?ids=${hits.map((h) => h.isrc).join(",")}`);
       const byIsrc = new Map<string, any>();
       // 같은 ISRC로 중복 레코드가 여럿 있어서, 가장 인기 있는(대표) 레코드를 고른다
       for (const t of data?.content ?? []) {
         const prev = byIsrc.get(t.isrc);
         if (!prev || (t.popularity ?? 0) > (prev.popularity ?? 0)) byIsrc.set(t.isrc, t);
       }
-      tracks = isrcs.map((i) => byIsrc.get(i)).filter(Boolean);
+      tracks = hits.map((h) => byIsrc.get(h.isrc)).filter(Boolean);
     }
   } catch {
     // Deezer가 안 되면 아래 제목 검색으로 대체
+    hits = [];
   }
-  if (!tracks.length) {
+  if (!hits.length) {
     const data = await call(`/track/search?searchText=${encodeURIComponent(q)}&size=20`);
     tracks = data?.content ?? [];
   }
@@ -169,20 +171,81 @@ export async function reccoSearch(q: string): Promise<Song[]> {
   let songs = await withFeatures(picked);
   // Spotify 검색은 관련도 순서를 그대로 쓰고, 그 외에는 인기순으로 정렬한다
   if (!fromSpotify) songs.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+
+  // 검색 상위에 나왔지만 ReccoBeats에 없는 곡(주로 신곡)도 고를 수 있게 넣는다.
+  // 이런 곡은 기준 곡으로 고를 때 미리듣기 음원을 분석해 BPM을 구한다 (reccoSong 참고).
+  const inRecco = new Set(tracks.flatMap((t) => [t.isrc, spotifyIdOf(t.href)]));
+  const position = (s: Song) => {
+    const i = hits.findIndex((h) =>
+      s.id.startsWith("isrc:") ? h.isrc === s.isrc : h.spotifyId === spotifyIdOf(s.url),
+    );
+    return i < 0 ? hits.length : i;
+  };
+  const stubs = hits
+    .slice(0, fromSpotify ? 5 : 3)
+    .filter((h) => h.isrc && !inRecco.has(h.isrc) && !inRecco.has(h.spotifyId))
+    .filter((h) => !isCoverVersion(h.title, h.artist))
+    .map(stubSong)
+    .filter((stub, i, all) => all.findIndex((x) => isSameSong(x, stub)) === i)
+    .filter((stub) => !songs.some((s) => isSameSong(s, stub)));
+  if (stubs.length) {
+    songs = fromSpotify
+      ? [...songs, ...stubs].sort((a, b) => position(a) - position(b))
+      : [...stubs, ...songs];
+  }
+
   songs = songs.slice(0, 20);
   for (const s of songs) songCache.set(s.id, s);
   return songs;
 }
+
+const spotifyIdOf = (href: unknown) => String(href ?? "").split("/").pop() ?? "";
+
+/** ReccoBeats에 없는 곡의 임시 항목. BPM 등은 기준 곡으로 고를 때 채운다. */
+const stubSong = (h: { isrc: string; title: string; artist: string; url: string | null; popularity?: number | null }): Song => ({
+  id: `isrc:${h.isrc}`,
+  title: h.title,
+  artist: h.artist,
+  bpm: null,
+  key: null,
+  timeSig: null,
+  danceability: null,
+  energy: null,
+  valence: null,
+  popularity: h.popularity ?? null,
+  genres: [],
+  url: h.url,
+  isrc: h.isrc,
+});
 
 // 검색 결과에서 고른 곡을 추천 때 다시 조회하지 않도록 기억해 둔다
 const songCache = new Map<string, Song>();
 
 export async function reccoSong(id: string): Promise<Song | null> {
   const cached = songCache.get(id);
+  if (cached?.bpm != null) return cached;
+  if (id.startsWith("isrc:")) return analyzedSong(id.slice(5), cached);
   if (cached) return cached;
   const data = await call(`/track?ids=${encodeURIComponent(id)}`);
   const track = data?.content?.[0];
   return track ? (await withFeatures([track]))[0] : null;
+}
+
+/** ReccoBeats에 없는 곡: Deezer의 30초 미리듣기를 분석해 BPM·에너지 등을 채운다. */
+async function analyzedSong(isrc: string, stub?: Song): Promise<Song | null> {
+  if (!/^[A-Za-z0-9]{12}$/.test(isrc)) return null;
+  const track = await trackByIsrc(isrc);
+  if (!track && !stub) return null;
+  if (!track?.preview) throw new Error("이 곡은 미리듣기 음원이 없어 BPM을 분석할 수 없습니다.");
+  const features = await analyzePreview(track.preview);
+  if (!features) throw new Error("이 곡의 BPM을 분석하지 못했습니다.");
+  const song: Song = {
+    ...(stub ?? stubSong({ isrc, title: track.title, artist: track.artist, url: track.url })),
+    ...features,
+    analyzed: true,
+  };
+  songCache.set(song.id, song);
+  return song;
 }
 
 /**

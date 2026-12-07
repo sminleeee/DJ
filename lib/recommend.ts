@@ -42,12 +42,22 @@ export async function recommend(
     );
     // 시드 장르(화면 표시용)까지 한꺼번에 병렬로 가져온다
     const [recs, similar, seeded] = await Promise.all([
-      reccoCandidates(seed.id, wanted).catch(() => []),
+      // 직접 분석한 곡은 ReccoBeats에 없어 추천 API를 쓸 수 없다 (비슷한 아티스트 곡만 후보)
+      seed.analyzed ? ([] as Song[]) : reccoCandidates(seed.id, wanted).catch((): Song[] => []),
       similarArtistSongs(seed).catch(() => []),
       withGenres([seed]),
     ]);
     if (!recs.length && !similar.length) throw new Error("추천 후보를 가져오지 못했습니다.");
     seed = seeded[0];
+    // 직접 분석한 곡은 비슷한 아티스트 곡 중 가장 잘 맞는 곡을 대신 추천 API의 기준으로 삼아 후보를 넓힌다
+    if (seed.analyzed) {
+      const proxy = similar
+        .filter((s) => !same(s))
+        .map((s) => scoreSong(seed, s, tol, octave))
+        .filter((r): r is Recommendation => !!r)
+        .sort((a, b) => b.match - a.match)[0];
+      if (proxy) recs.push(...(await reccoCandidates(proxy.id, wanted).catch((): Song[] => [])));
+    }
     // 같은 곡이 양쪽에 있으면 "비슷한 아티스트" 표시가 남도록 similar를 뒤에 넣는다
     for (const song of [...recs, ...similar]) if (!same(song)) byId.set(song.id, song);
   } else {
