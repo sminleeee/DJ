@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { camelot, genreFamilies, keyScore } from "@/lib/match";
+import { camelot, genreFamilies } from "@/lib/match";
 import type { Recommendation, Song } from "@/lib/types";
 
 const FAMILY_LABEL: Record<string, string> = {
@@ -112,16 +112,6 @@ function bpmOffset(r: Recommendation, seedBpm: number) {
     text: d === 0 ? "±0" : `${d > 0 ? "+" : "−"}${abs}`,
     cls: abs <= 1 ? "good" : abs <= 3 ? "ok" : "far",
   };
-}
-
-/** 기준 곡과 키가 얼마나 어울리는지 (하모닉 믹싱 기준) */
-function keyMatch(seedKey: string | null, key: string | null) {
-  if (!seedKey || !key) return null;
-  const s = keyScore(seedKey, key);
-  if (s === 1) return { text: "같은 키", cls: "ok" };
-  if (s >= 0.8) return { text: "어울리는 키", cls: "ok" };
-  if (s >= 0.4) return { text: "키 조금 다름", cls: "warn" };
-  return { text: "키 안 맞음", cls: "bad" };
 }
 
 const listenUrl = (s: Song) =>
@@ -490,7 +480,6 @@ export default function Home() {
             <ul>
               {shown.map((r) => {
                 const offset = bpmOffset(r, seed.bpm!);
-                const km = keyMatch(seed.key, r.key);
                 return (
                   <li className="row" key={r.id}>
                     <Cover song={r} {...playProps(r)} />
@@ -498,9 +487,13 @@ export default function Home() {
                       <div className="title">{r.title}</div>
                       <div className="artist">{r.artist}</div>
                       <div className="tags">
-                        {km && (
-                          <span className={`tag ${km.cls}`} title={`${r.key} · ${r.camelot}`}>
-                            {km.text} · {r.camelot}
+                        {r.key && (
+                          // 기준 곡과 잘 어울리는 키(하모닉 믹싱 기준)면 초록, 아니면 회색
+                          <span
+                            className={`tag ${r.keyCompatible ? "ok" : ""}`}
+                            title={r.keyCompatible ? "기준 곡과 잘 어울리는 키" : undefined}
+                          >
+                            {r.key} · {r.camelot}
                           </span>
                         )}
                         {r.together && <span className="tag ok">함께 듣는 곡</span>}

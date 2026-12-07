@@ -130,8 +130,6 @@ li.pickable:hover { border-color: var(--accent); }
 /* 기준 곡과의 차이 */
 .diff.good { color: var(--good); }
 .diff.far { color: #f0b35a; }
-.tag.warn { color: #f0b35a; border-color: #5a4a1c; }
-.tag.bad { color: #ff9aa8; border-color: #6b2330; }
 .meters { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
 .meter { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dim); }
 .meter-track { position: relative; width: 64px; height: 6px; border-radius: 3px; background: var(--line); }
