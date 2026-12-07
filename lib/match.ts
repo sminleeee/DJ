@@ -1,7 +1,7 @@
 import type { BpmRelation, Recommendation, Song } from "./types.ts";
 
 // 매칭 점수의 가중치: BPM과 비트가 가장 중요, 장르·키는 "느낌" 보조. 이 점수로 곡을 추린다.
-export const WEIGHTS = { bpm: 0.45, beat: 0.2, genre: 0.2, key: 0.15 };
+export const WEIGHTS = { bpm: 0.42, beat: 0.28, genre: 0.18, key: 0.12 };
 // 추린 곡을 정렬할 때 매칭 점수에 인기도를 이만큼 섞는다 (매칭 85 : 인기 15).
 export const POPULARITY_WEIGHT = 0.15;
 
@@ -111,15 +111,29 @@ export function genreScore(a: string[], b: string[]): number {
   return 0;
 }
 
-/** 비트 느낌: 박자표 일치 + 댄서빌리티(그루브) 근접도. */
+/**
+ * 비트 느낌: 그루브(댄서빌리티)·에너지 근접도 + 박자표 일치.
+ * 차이가 커질수록 점수가 빠르게 떨어지고(제곱), 둘 중 하나만 크게 어긋나도
+ * 평균에 묻히지 않도록 더 나쁜 쪽을 절반 반영한다.
+ */
 export function beatScore(seed: Song, cand: Song): number {
-  const parts: number[] = [];
-  if (seed.timeSig && cand.timeSig) parts.push(seed.timeSig === cand.timeSig ? 1 : 0);
-  const d = closeness(seed.danceability, cand.danceability);
-  if (d != null) parts.push(d);
-  const e = closeness(seed.energy, cand.energy);
-  if (e != null) parts.push(e);
-  return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0.5;
+  const feel = [
+    beatCloseness(seed.danceability, cand.danceability),
+    beatCloseness(seed.energy, cand.energy),
+  ].filter((x): x is number => x != null);
+  let score = 0.5;
+  if (feel.length) {
+    const avg = feel.reduce((a, b) => a + b, 0) / feel.length;
+    score = 0.5 * avg + 0.5 * Math.min(...feel);
+  }
+  // 박자표가 다르면(예: 4/4 vs 3/4) 섞기 어려우므로 크게 감점
+  if (seed.timeSig && cand.timeSig && seed.timeSig !== cand.timeSig) score *= 0.3;
+  return score;
+}
+
+/** 차이 0 → 1, 10 → 0.51, 20 → 0.18, 35 이상 → 0 */
+function beatCloseness(a?: number | null, b?: number | null): number | null {
+  return a != null && b != null ? Math.max(0, 1 - Math.abs(a - b) / 35) ** 2 : null;
 }
 
 /** 0–100 값 두 개가 얼마나 가까운지 0–1. 40 이상 차이나면 0. */

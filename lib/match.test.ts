@@ -94,3 +94,18 @@ test("인기도는 정렬용 점수에만 섞이고 매칭 점수는 그대로",
   const s2 = song({ bpm: 93, genres: ["r&b"], danceability: 70 });
   assert.ok(scoreSong(s2, song({ bpm: 93, genres: ["country"], danceability: 20 }), 3, true));
 });
+
+test("비트(그루브·에너지) 차이가 클수록 크게 감점", () => {
+  const seed = song({ bpm: 93, danceability: 70, energy: 60 });
+  const at = (d: number, e: number) =>
+    scoreSong(seed, song({ bpm: 93, danceability: d, energy: e }), 3, true)!.parts.beat;
+  assert.equal(at(70, 60), 1);
+  assert.ok(at(60, 50) < 0.6); // 둘 다 10 차이
+  assert.ok(at(50, 40) < 0.25); // 둘 다 20 차이
+  // 한쪽만 크게 어긋나도 평균에 묻히지 않는다
+  assert.ok(at(70, 25) < 0.3);
+  // 비트가 어긋난 곡은 BPM이 같아도 비트가 맞는 곡보다 뚜렷하게 아래
+  const good = scoreSong(seed, song({ bpm: 93, danceability: 68, energy: 62 }), 3, true)!;
+  const bad = scoreSong(seed, song({ bpm: 93, danceability: 45, energy: 30 }), 3, true)!;
+  assert.ok(good.match - bad.match > 20);
+});
