@@ -74,3 +74,96 @@ a { color: var(--dim); }
 a.listen { font-size: 12px; white-space: nowrap; }
 footer { margin-top: 40px; font-size: 12px; color: var(--dim); }
 .empty { color: var(--dim); padding: 16px 0; }
+
+/* 검색 기록 */
+.search-box { position: relative; flex: 1; display: flex; }
+.search-box input { width: 100%; }
+.history {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 10;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.history-head {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 12px; color: var(--dim); padding: 4px 8px 6px;
+}
+.history-head button, .history-remove {
+  background: none; border: none; padding: 2px 6px; font-size: 12px; color: var(--dim);
+}
+.history-head button:hover, .history-remove:hover { color: var(--text); }
+.history-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer;
+}
+.history-item:hover, .history-item.active { background: #22252f; }
+.history-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-remove { font-size: 16px; line-height: 1; }
+
+/* 검색 결과: 커버(미리듣기)와 곡 선택 버튼을 나눈다 */
+li.pickable:hover { border-color: var(--accent); }
+.pick {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
+  background: none; border: none; padding: 0; text-align: left; color: inherit;
+}
+
+/* 커버 미리듣기 */
+.cover-btn {
+  position: relative; flex: none; width: 48px; height: 48px; padding: 0;
+  border: none; border-radius: 6px; background: none; overflow: hidden;
+}
+.cover-btn .cover { display: block; }
+.cover-icon {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 14px; color: #fff; background: rgba(0, 0, 0, 0.45); opacity: 0; transition: opacity 0.15s;
+}
+.cover-btn:hover .cover-icon, .cover-btn:focus-visible .cover-icon,
+.cover-btn.playing .cover-icon, .cover-btn.loading .cover-icon { opacity: 1; }
+.cover-btn.playing { box-shadow: 0 0 0 2px var(--good); }
+.cover-btn.loading .cover-icon::after {
+  content: ""; width: 16px; height: 16px; border: 2px solid #fff; border-top-color: transparent;
+  border-radius: 50%; animation: spin 0.8s linear infinite;
+}
+@media (hover: none) {
+  .cover-icon { opacity: 1; background: rgba(0, 0, 0, 0.25); }
+}
+
+/* 기준 곡과의 차이 */
+.diff.good { color: var(--good); }
+.diff.far { color: #f0b35a; }
+.tag.warn { color: #f0b35a; border-color: #5a4a1c; }
+.tag.bad { color: #ff9aa8; border-color: #6b2330; }
+.meters { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+.meter { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dim); }
+.meter-track { position: relative; width: 64px; height: 6px; border-radius: 3px; background: var(--line); }
+.meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+.meter-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
+
+/* 기다리는 동안 */
+.progress {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px 14px; margin-bottom: 8px; font-size: 13px;
+}
+.progress ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.progress li { display: flex; align-items: center; gap: 8px; color: var(--dim); opacity: 0.5; }
+.progress li::before {
+  content: ""; width: 10px; height: 10px; box-sizing: border-box;
+  border: 2px solid var(--line); border-radius: 50%;
+}
+.progress li.done { opacity: 1; }
+.progress li.done::before { background: var(--good); border-color: var(--good); }
+.progress li.now { opacity: 1; color: var(--text); }
+.progress li.now::before { border-color: var(--accent); border-top-color: transparent; animation: spin 0.8s linear infinite; }
+.progress p { margin: 8px 0 0; font-size: 12px; color: var(--dim); }
+.skeleton .cover, .skeleton .bar {
+  background: linear-gradient(90deg, var(--line) 25%, #343846 50%, var(--line) 75%);
+  background-size: 200% 100%; animation: shimmer 1.2s ease-in-out infinite;
+}
+.skeleton .bar { height: 10px; border-radius: 5px; margin: 6px 0; }
+.skeleton .w60 { width: 60%; }
+.skeleton .w35 { width: 35%; }
+.skeleton .w12 { width: 40px; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton .cover, .skeleton .bar, .progress li.now::before, .cover-btn.loading .cover-icon::after { animation: none; }
+}
