@@ -76,29 +76,16 @@ test("커버·가라오케 버전 판별", () => {
   for (const [t, a] of original) assert.ok(!isCoverVersion(t, a), t);
 });
 
-test("인기도가 점수에 반영된다", () => {
+test("인기도는 정렬용 점수에만 섞이고 매칭 점수는 그대로", () => {
   const seed = song({ bpm: 93, key: "Am" });
   const hit = scoreSong(seed, song({ bpm: 93, key: "Am", popularity: 90 }), 3, true)!;
   const obscure = scoreSong(seed, song({ bpm: 93, key: "Am", popularity: 10 }), 3, true)!;
+  assert.equal(hit.match, obscure.match);
   assert.equal(hit.score - obscure.score, 12); // 인기도 80 차이 × 15%
-  // BPM이 딱 맞는 무명 곡이 BPM이 어긋난 인기곡보다는 여전히 위
-  const offBeat = scoreSong(seed, song({ bpm: 96, key: "F♯", popularity: 60 }), 3, true)!;
-  assert.ok(obscure.score > offBeat.score);
-});
-
-test("비트·느낌이 안 맞으면 인기가 높아도 탈락", () => {
-  const seed = song({ bpm: 93, genres: ["r&b"], danceability: 70, energy: 60 });
-  const ok = { bpm: 93, danceability: 70, energy: 60, popularity: 50 };
-  assert.ok(scoreSong(seed, song({ ...ok, genres: ["r&b"] }), 3, true));
-  assert.ok(scoreSong(seed, song({ ...ok, genres: ["hip hop"] }), 3, true)); // 인접 장르
-  assert.ok(scoreSong(seed, song({ ...ok, related: true }), 3, true)); // 비슷한 아티스트
-  // 장르가 다름
-  assert.equal(scoreSong(seed, song({ ...ok, genres: ["country"], popularity: 100 }), 3, true), null);
-  // 장르를 모르는 곡
-  assert.equal(scoreSong(seed, song({ ...ok, popularity: 100 }), 3, true), null);
-  // 그루브·에너지가 크게 다름
-  assert.equal(
-    scoreSong(seed, song({ ...ok, genres: ["r&b"], danceability: 30, energy: 20, popularity: 100 }), 3, true),
-    null,
-  );
+  // 잘 맞는 무명 곡이 덜 맞는 인기곡보다 위
+  const offKey = scoreSong(seed, song({ bpm: 96, key: "F♯", popularity: 90 }), 3, true)!;
+  assert.ok(obscure.score > offKey.score);
+  // 장르·비트가 달라도 탈락시키지 않는다 (BPM만 통과 조건)
+  const s2 = song({ bpm: 93, genres: ["r&b"], danceability: 70 });
+  assert.ok(scoreSong(s2, song({ bpm: 93, genres: ["country"], danceability: 20 }), 3, true));
 });

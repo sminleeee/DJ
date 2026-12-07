@@ -36,27 +36,22 @@ export async function recommend(
     (s.title.toLowerCase() === seed.title.toLowerCase() &&
       s.artist.toLowerCase() === seed.artist.toLowerCase());
   const byId = new Map<string, Song>();
-  let scoringSeed: Song | null = null;
 
   if (source === "recco") {
-    // 느낌이 맞는 곡만 남기므로, 후보는 비슷한 아티스트의 곡에서 모은다
-    const [similar, seeded] = await Promise.all([
+    // 같은 템포, 두 배, 절반 근처에서 시드와 비슷한 곡을 모은다
+    const wanted = [seed.bpm, ...(octave ? [seed.bpm * 2, seed.bpm / 2] : [])].filter(
+      (b) => b >= 40 && b <= 220,
+    );
+    // 시드 장르(화면 표시용)까지 한꺼번에 병렬로 가져온다
+    const [recs, similar, seeded] = await Promise.all([
+      reccoCandidates(seed.id, wanted).catch(() => []),
       similarArtistSongs(seed).catch(() => []),
       withGenres([seed]),
     ]);
+    if (!recs.length && !similar.length) throw new Error("추천 후보를 가져오지 못했습니다.");
     seed = seeded[0];
-    let candidates = similar;
-    if (!candidates.length) {
-      // 비슷한 아티스트를 못 찾은 곡은 느낌을 판단할 근거가 없어, 템포 기준 추천으로 대신한다
-      const wanted = [seed.bpm!, ...(octave ? [seed.bpm! * 2, seed.bpm! / 2] : [])].filter(
-        (b) => b >= 40 && b <= 220,
-      );
-      candidates = await reccoCandidates(seed.id, wanted);
-      scoringSeed = { ...seed, genres: [] };
-    } else {
-      scoringSeed = seed;
-    }
-    for (const song of candidates) if (!same(song)) byId.set(song.id, song);
+    // 같은 곡이 양쪽에 있으면 "비슷한 아티스트" 표시가 남도록 similar를 뒤에 넣는다
+    for (const song of [...recs, ...similar]) if (!same(song)) byId.set(song.id, song);
   } else {
     const settled = await pool(targetBpms(seed.bpm, tol, octave), 4, songsByTempo);
     if (settled.every((s) => s.status === "rejected")) {
@@ -70,9 +65,10 @@ export async function recommend(
 
   const rank = (songs: Song[]) =>
     songs
-      .map((c) => scoreSong(scoringSeed ?? seed, c, tol, octave))
+      .map((c) => scoreSong(seed, c, tol, octave))
       .filter((r): r is Recommendation => !!r)
-      .sort((a, b) => b.score - a.score || a.bpmDiff - b.bpmDiff);
+      // 1단계: 인기도와 무관하게 매칭 점수로 줄을 세운다
+      .sort((a, b) => b.match - a.match || a.bpmDiff - b.bpmDiff);
 
   let ranked = rank([...byId.values()]).slice(0, 200);
 
@@ -97,5 +93,7 @@ export async function recommend(
     if (r.isrc) seen.add(r.isrc);
     return true;
   });
-  return { seed, results: results.slice(0, 60) };
+  // 2단계: 매칭 점수 상위 40곡으로 추린 뒤, 그 안에서만 인기도를 섞은 점수로 정렬한다
+  const top = results.slice(0, 40).sort((a, b) => b.score - a.score || b.match - a.match);
+  return { seed, results: top };
 }

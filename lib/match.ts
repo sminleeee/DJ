@@ -1,8 +1,9 @@
 import type { BpmRelation, Recommendation, Song } from "./types.ts";
 
-// 정렬용 점수의 가중치. BPM·비트·느낌은 먼저 통과 조건으로 걸러지고(scoreSong 참고),
-// 통과한 곡들 사이의 순서만 이 점수로 정한다.
-export const WEIGHTS = { bpm: 0.4, beat: 0.17, genre: 0.18, key: 0.1, popularity: 0.15 };
+// 매칭 점수의 가중치: BPM과 비트가 가장 중요, 장르·키는 "느낌" 보조. 이 점수로 곡을 추린다.
+export const WEIGHTS = { bpm: 0.45, beat: 0.2, genre: 0.2, key: 0.15 };
+// 추린 곡을 정렬할 때 매칭 점수에 인기도를 이만큼 섞는다 (매칭 85 : 인기 15).
+export const POPULARITY_WEIGHT = 0.15;
 
 /** 시드 BPM 기준으로 조회해야 할 정수 BPM 목록 (±tol, 그리고 그 두 배/절반). */
 export function targetBpms(seed: number, tol: number, octave: boolean): number[] {
@@ -135,12 +136,10 @@ export function feelScore(seed: Song, cand: Song): number {
   return closeness(seed.valence, cand.valence) ?? 0.4;
 }
 
-/** 비트: 그루브·에너지가 평균 20 이내로 가까워야 통과 */
-export const MIN_BEAT = 0.5;
-/** 느낌: 비슷한 아티스트이거나 같은·인접 장르여야 통과 */
-export const MIN_FEEL = 0.45;
-
-/** BPM·비트·느낌 중 하나라도 안 맞으면 null. 통과한 곡에만 정렬용 점수를 매긴다. */
+/**
+ * BPM 허용 범위를 벗어나면 null.
+ * match는 곡을 추릴 때 쓰는 매칭 점수, score는 여기에 인기도를 섞은 정렬용 점수.
+ */
 export function scoreSong(
   seed: Song,
   cand: Song,
@@ -162,26 +161,20 @@ export function scoreSong(
     // 인기도 정보가 없는 데이터 소스에서는 이 항목을 빼고 나머지로만 계산한다
     popularity: cand.popularity != null ? cand.popularity / 100 : null,
   };
-  // BPM·비트·느낌은 통과 조건이다. 하나라도 안 맞으면 점수와 무관하게 탈락.
-  if (parts.beat < MIN_BEAT) return null;
-  // 느낌은 시드의 장르를 알거나 후보가 비슷한 아티스트 곡일 때만 판단할 수 있다
-  const feelKnown = cand.related || seed.genres.length > 0;
-  if (feelKnown && parts.genre < MIN_FEEL) return null;
-
-  // 아래 점수는 통과한 곡들을 정렬하는 데만 쓴다
   const match =
-    WEIGHTS.bpm * parts.bpm +
-    WEIGHTS.beat * parts.beat +
-    WEIGHTS.genre * parts.genre +
-    WEIGHTS.key * parts.key;
-  const score =
     100 *
-    (parts.popularity != null
-      ? match + WEIGHTS.popularity * parts.popularity
-      : match / (1 - WEIGHTS.popularity));
+    (WEIGHTS.bpm * parts.bpm +
+      WEIGHTS.beat * parts.beat +
+      WEIGHTS.genre * parts.genre +
+      WEIGHTS.key * parts.key);
+  const score =
+    parts.popularity != null
+      ? (1 - POPULARITY_WEIGHT) * match + POPULARITY_WEIGHT * 100 * parts.popularity
+      : match;
   return {
     ...cand,
     score: Math.round(score),
+    match: Math.round(match * 10) / 10,
     bpmDiff: Math.round(diff * 10) / 10,
     relation,
     camelot: camelot(cand.key),

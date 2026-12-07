@@ -28,7 +28,10 @@ export interface Song {
 export type BpmRelation = "same" | "double" | "half";
 
 export interface Recommendation extends Song {
-  score: number; // 0–100
+  /** 정렬용 점수: 매칭 점수에 인기도를 섞은 값, 0–100 */
+  score: number;
+  /** 인기도를 뺀 매칭 점수 (곡을 추리는 기준), 0–100 */
+  match: number;
   bpmDiff: number; // 시드 템포 기준으로 환산한 차이
   relation: BpmRelation;
   camelot: string | null;

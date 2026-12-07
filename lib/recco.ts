@@ -231,9 +231,10 @@ export async function withGenres<T extends Song>(songs: T[]): Promise<T[]> {
  */
 export async function similarArtistSongs(seed: Song): Promise<Song[]> {
   if (!seed.isrc) return [];
-  const names = await similarArtists(seed.isrc, 10).catch((): string[] => []);
+  const names = await similarArtists(seed.isrc, 7).catch((): string[] => []);
   const lists = await pool(names, 6, async (name) => {
-    const pageCount = 2; // 아티스트당 100곡
+    // 시드 아티스트와 가장 비슷한 3팀은 100곡, 나머지는 50곡만 본다
+    const pageCount = names.indexOf(name) < 4 ? 2 : 1;
     const found = await call(`/artist/search?searchText=${encodeURIComponent(name)}&size=5`);
     const artist = (found?.content ?? []).find(
       (a: any) => String(a.name).toLowerCase() === name.toLowerCase(),

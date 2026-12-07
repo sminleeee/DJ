@@ -77,7 +77,7 @@ export default function Home() {
     () => [...new Set(recs.flatMap((r) => genreFamilies(r.genres)))],
     [recs],
   );
-  // 서버가 점수(인기도 포함) 순으로 정렬해서 준다
+  // 서버가 매칭 점수로 추린 뒤 인기도를 섞은 점수 순으로 정렬해서 준다
   const shown = recs
     .filter(
       (r) =>
@@ -182,7 +182,7 @@ export default function Home() {
 
           <h2>추천 곡 {loading ? "찾는 중… (처음엔 10초쯤 걸립니다)" : `${shown.length}곡`}</h2>
           {!loading && shown.length === 0 && (
-            <p className="empty">BPM·비트·느낌이 모두 맞는 곡이 없습니다. BPM 허용 범위를 넓혀 보세요.</p>
+            <p className="empty">조건에 맞는 곡이 없습니다. BPM 허용 범위를 넓혀 보세요.</p>
           )}
           <ul>
             {shown.map((r) => (
@@ -217,7 +217,7 @@ export default function Home() {
       )}
 
       <footer>
-        BPM·비트·느낌(비슷한 아티스트·장르)이 맞는 곡만 보여주고, 그 안에서 점수(BPM 40 · 비트 17 · 느낌 18 · 키 10 · 인기도 15)로 정렬합니다.
+        매칭 점수(BPM 45 · 비트 20 · 느낌 20 · 키 15)로 상위 40곡을 추린 뒤, 매칭 85% + 인기도 15%로 정렬합니다.
         {" "}데이터: <a href="https://reccobeats.com">ReccoBeats</a> ·{" "}
         <a href="https://getsongbpm.com">GetSongBPM.com</a>
       </footer>
