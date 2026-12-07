@@ -191,9 +191,6 @@ export default function Home() {
                   <div className="title">{r.title}</div>
                   <div className="artist">{r.artist}</div>
                   <div className="tags">
-                    <span className="tag bpm">
-                      {r.bpm} BPM{REL_LABEL[r.relation] && ` · ${REL_LABEL[r.relation]}`}
-                    </span>
                     {r.key && (
                       <span className={`tag ${r.keyCompatible ? "ok" : ""}`}>
                         {r.key} · {r.camelot}
@@ -207,8 +204,8 @@ export default function Home() {
                 </div>
                 <a className="listen" href={listenUrl(r)} target="_blank" rel="noreferrer">듣기 ↗</a>
                 <div className="score">
-                  <b>{r.score}</b>
-                  <span>{r.bpmDiff === 0 ? "BPM 일치" : `BPM 차 ${r.bpmDiff}`}</span>
+                  <b>{r.bpm}</b>
+                  <span>BPM{REL_LABEL[r.relation] && ` · ${REL_LABEL[r.relation]}`}</span>
                 </div>
               </li>
             ))}
@@ -217,7 +214,7 @@ export default function Home() {
       )}
 
       <footer>
-        매칭 점수(BPM 45 · 비트 20 · 느낌 20 · 키 15)로 상위 40곡을 추린 뒤, 매칭 85% + 인기도 15%로 정렬합니다.
+        BPM·비트·느낌·키가 잘 맞는 순으로 40곡을 추린 뒤, 인기도를 조금 반영해 정렬합니다.
         {" "}데이터: <a href="https://reccobeats.com">ReccoBeats</a> ·{" "}
         <a href="https://getsongbpm.com">GetSongBPM.com</a>
       </footer>
