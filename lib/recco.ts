@@ -1,5 +1,6 @@
 import { genresByIsrc, searchIsrcs, similarArtists } from "./deezer.ts";
 import { isCoverVersion } from "./match.ts";
+import { spotifyEnabled, spotifySearchIds } from "./spotify.ts";
 import type { Song } from "./types.ts";
 
 // ReccoBeats (https://reccobeats.com) 클라이언트. API 키가 필요 없다.
@@ -106,10 +107,28 @@ async function withFeatures(tracks: any[]): Promise<Song[]> {
 }
 
 // ReccoBeats 자체 검색은 제목만 맞춰서 "제목 + 아티스트" 검색이 안 된다.
-// 그래서 Deezer 검색으로 곡을 찾고, ISRC로 ReccoBeats 곡을 조회한다.
+// Spotify 키가 있으면 Spotify 검색을 쓰고(ReccoBeats는 Spotify ID로 조회 가능),
+// 없으면 Deezer 검색으로 곡을 찾아 ISRC로 ReccoBeats 곡을 조회한다.
 export async function reccoSearch(q: string): Promise<Song[]> {
   let tracks: any[] = [];
-  try {
+  let fromSpotify = false;
+  if (spotifyEnabled) {
+    try {
+      const ids = await spotifySearchIds(q);
+      if (ids.length) {
+        const data = await call(`/track?ids=${ids.join(",")}`);
+        const bySpotifyId = new Map<string, any>();
+        for (const t of data?.content ?? []) {
+          bySpotifyId.set(String(t.href ?? "").split("/").pop() ?? "", t);
+        }
+        tracks = ids.map((i) => bySpotifyId.get(i)).filter(Boolean);
+        fromSpotify = tracks.length > 0;
+      }
+    } catch {
+      // Spotify가 안 되면 아래 Deezer 검색으로 대체
+    }
+  }
+  if (!tracks.length) try {
     const isrcs = await searchIsrcs(q);
     if (isrcs.length) {
       const data = await call(`/track?ids=${isrcs.join(",")}`);
@@ -128,14 +147,15 @@ export async function reccoSearch(q: string): Promise<Song[]> {
     const data = await call(`/track/search?searchText=${encodeURIComponent(q)}&size=20`);
     tracks = data?.content ?? [];
   }
-  // 커버·가라오케 버전은 빼고, 원곡이 위로 오도록 인기순으로 보여준다
+  // 커버·가라오케 등 원곡이 아닌 버전은 뺀다
   let picked = tracks.filter(original);
   // 인기도 10 미만은 대부분 이름에 표시가 없는 커버·무명 버전이라, 다른 결과가 있으면 뺀다
   const popular = picked.filter((t) => (t.popularity ?? 0) >= 10);
   if (popular.length) picked = popular;
-  const songs = (await withFeatures(picked))
-    .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
-    .slice(0, 20);
+  let songs = await withFeatures(picked);
+  // Spotify 검색은 관련도 순서를 그대로 쓰고, 그 외에는 인기순으로 정렬한다
+  if (!fromSpotify) songs.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+  songs = songs.slice(0, 20);
   for (const s of songs) songCache.set(s.id, s);
   return songs;
 }
