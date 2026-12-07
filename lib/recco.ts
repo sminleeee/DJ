@@ -319,12 +319,12 @@ export async function withGenres<T extends Song>(songs: T[], maxWaitMs?: number)
 }
 
 /**
- * 비슷한 아티스트(Deezer 기준, 12팀)의 곡을 ReccoBeats에서 모은다.
+ * 비슷한 아티스트(Deezer 기준, 8팀)의 곡을 ReccoBeats에서 모은다.
  * 추천 API는 장르를 가리지 않아서, 같은 장르·분위기의 후보는 이쪽에서 확보한다.
  */
 export async function similarArtistSongs(seed: Song): Promise<Song[]> {
   if (!seed.isrc) return [];
-  const names = await similarArtists(seed.isrc, 12).catch((): string[] => []);
+  const names = await similarArtists(seed.isrc, 8).catch((): string[] => []);
   const lists = await pool(names, 6, (name) =>
     // 시드 아티스트와 가장 비슷한 3팀은 100곡, 나머지는 50곡만 본다
     artistSongs(name, names.indexOf(name) < 4 ? 2 : 1),

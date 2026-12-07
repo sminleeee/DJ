@@ -62,9 +62,20 @@ export async function recommend(
       (b) => b >= 40 && b <= 220,
     );
     // 시드 장르(화면 표시용)까지 한꺼번에 병렬로 가져온다
+    // 직접 분석한 곡은 ReccoBeats에 없어 추천 API를 쓸 수 없다 (비슷한 아티스트 곡만 후보)
+    const fromApi = seed.analyzed
+      ? Promise.resolve([] as Song[])
+      : reccoCandidates(seed.id, wanted).catch((): Song[] => []);
+    // 추천 API 후보는 몇 초 만에 오고 비슷한 아티스트 곡은 10초쯤 걸린다. 그 사이에 BPM이 맞는
+    // 추천 API 후보의 장르를 미리 조회해 두어, 뒤의 장르 확인 단계가 따로 시간을 쓰지 않게 한다.
+    const start = seed;
+    const fromApiWithGenres = fromApi.then(async (songs) => {
+      const fits = songs.filter((c) => !isSameSong(c, start) && scoreSong(start, c, tol, octave));
+      const checked = new Map((await withGenres(fits, 8000)).map((c) => [c.id, c]));
+      return songs.map((c) => checked.get(c.id) ?? c);
+    });
     const [recs, similar, together, seeded] = await Promise.all([
-      // 직접 분석한 곡은 ReccoBeats에 없어 추천 API를 쓸 수 없다 (비슷한 아티스트 곡만 후보)
-      seed.analyzed ? ([] as Song[]) : reccoCandidates(seed.id, wanted).catch((): Song[] => []),
+      fromApiWithGenres,
       similarArtistSongs(seed).catch(() => []),
       listenedTogetherSongs(seed).catch((): Song[] => []),
       withGenres([seed]),
@@ -122,7 +133,8 @@ export async function recommend(
     // 나머지 조회는 장르로 판단해야 하는 곡에 쓴다.
     let known = 0;
     const toCheck = ranked.slice(0, GENRE_CHECK).filter((r) => !(r.related || r.together) || known++ < 15);
-    const head = await withGenres(toCheck.map((r) => byId.get(r.id)!), 8000);
+    // 추천 API 후보는 위에서 이미 조회했으므로, 여기서는 남은 곡(주로 비슷한 아티스트 15곡)만 본다
+    const head = await withGenres(toCheck.map((r) => byId.get(r.id)!), 5000);
     for (const song of head) byId.set(song.id, song);
     seed = { ...seed, genres: seedGenres(seed.genres, head) };
     ranked = rank(ranked.map((r) => byId.get(r.id)!));
