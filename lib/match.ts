@@ -230,8 +230,10 @@ export function scoreSong(
 const COVER_TITLE =
   /\b(karaoke|tribute|originally performed|made famous|in the style of|rendition|nightcore|lullab(y|ies) (version|rendition)|\d+d audio|cover version)\b/i;
 // "cover", "live" 등은 "Cover Me", "Live Forever" 같은 원곡 제목에도 나오므로
-// "- Live", "(Sped Up Version)" 같은 버전 표기 자리에 있을 때만 본다
-const COVER_SUFFIX = /(\s-\s|[(\[])[^)\]]*\b(cover(ed)?|live|sped[\s-]?up|speed[\s-]?up|slowed|acoustic|instrumental|vocals?( only)?|a\s?cappella|acapella)\b/i;
+// "- Live", "(Sped Up Version)" 같은 버전 표기 자리에 있을 때만 본다.
+// 라이브는 "MTV Unplugged", "Ao Vivo"(포르투갈어), "En Vivo"/"En Directo"(스페인어), "Dal Vivo"(이탈리아어),
+// "Tiny Desk Concert", "Live Lounge", "BBC Session", "Recorded at Spotify Studios" 같은 표기도 있다
+const COVER_SUFFIX = /(\s-\s|[(\[])[^)\]]*\b(cover(ed)?|live|unplugged|ao vivo|en vivo|en directo|dal vivo|en concierto|in concert|concert|sessions?|tiny desk|recorded at|sped[\s-]?up|speed[\s-]?up|slowed|acoustic|instrumental|vocals?( only)?|a\s?cappella|acapella)\b/i;
 const COVER_ARTIST = /\b(karaoke|tribute|string quartet|nightcore|lullab(y|ies)|cover band)\b/i;
 
 /** 커버·가라오케·트리뷰트·라이브·스페드업·어쿠스틱·인스트루멘털처럼 원곡 음원이 아닌 버전인지 제목과 아티스트 이름으로 판단한다. */

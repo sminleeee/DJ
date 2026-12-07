@@ -355,7 +355,10 @@ function artistSongs(name: string, pageCount: number): Promise<Song[]> {
       throw new Error(`ReccoBeats 특성 조회 실패: ${name}`);
     }
     return songs;
-  });
+  }).then((songs) =>
+    // 저장해 둔 목록은 필터 규칙이 바뀌기 전 것일 수 있으므로 꺼낼 때도 다시 거른다
+    songs.filter((s) => !isCoverVersion(s.title, s.artist)),
+  );
 }
 
 /**

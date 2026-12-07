@@ -69,6 +69,13 @@ test("커버·가라오케 버전 판별", () => {
     ["Snooze (Acoustic) (feat. Justin Bieber)", "SZA, Justin Bieber"],
     ["Kill Bill - Instrumental", "SZA"],
     ["Kill Bill - Vocals", "SZA"],
+    ["Mercy - MTV Unplugged", "Shawn Mendes"],
+    ["Torce o Olho - Ao Vivo", "Someone"],
+    ["Hasta la Raíz (En Vivo)", "Natalia Lafourcade"],
+    ["Bad Habits (Live from the BBC Radio 1 Live Lounge)", "Ed Sheeran"],
+    ["Electric Feel - Tiny Desk Concert", "MGMT"],
+    ["Snooze - Recorded at Spotify Studios NYC", "SZA"],
+    ["Bloodstream - BBC Session", "Someone"],
   ];
   for (const [t, a] of cover) assert.ok(isCoverVersion(t, a), t);
   const original: [string, string][] = [
@@ -80,6 +87,9 @@ test("커버·가라오케 버전 판별", () => {
     ["Undercover", "Kehlani"],
     ["Live Forever", "Oasis"],
     ["Live Your Life (feat. Rihanna)", "T.I."],
+    ["Unplugged", "Someone"],
+    ["Vivo (feat. Someone)", "Someone"],
+    ["Concerto - Radio Edit", "Someone"],
   ];
   for (const [t, a] of original) assert.ok(!isCoverVersion(t, a), t);
 });
