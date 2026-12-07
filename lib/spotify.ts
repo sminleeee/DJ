@@ -50,27 +50,3 @@ export async function spotifySearch(q: string): Promise<Hit[]> {
       img: (t.album?.images?.[1] ?? t.album?.images?.[0])?.url ?? null,
     }));
 }
-
-/**
- * Spotify 트랙 ID들의 앨범 커버(300px) 주소를 한 번의 요청으로 가져온다 (최대 50개).
- * 실패하면 예외를 던진다. 부르는 쪽에서 Deezer 커버로 대신한다.
- */
-export async function spotifyCovers(ids: string[]): Promise<Map<string, string>> {
-  const covers = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += 50) {
-    const res = await fetch(`https://api.spotify.com/v1/tracks?ids=${ids.slice(i, i + 50).join(",")}`, {
-      headers: { Authorization: `Bearer ${await getToken()}` },
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!res.ok) {
-      console.warn(`Spotify 커버 조회 실패 (HTTP ${res.status})`);
-      throw new Error(`Spotify 커버 조회 실패 (HTTP ${res.status})`);
-    }
-    const data = await res.json();
-    for (const t of data?.tracks ?? []) {
-      const img = (t?.album?.images?.[1] ?? t?.album?.images?.[0])?.url;
-      if (t?.id && img) covers.set(String(t.id), img);
-    }
-  }
-  return covers;
-}
