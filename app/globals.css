@@ -169,12 +169,17 @@ button.next:hover { background: var(--accent); }
 
 /* 세트에 추가했을 때 잠깐 뜨는 알림 */
 .toast {
-  position: fixed; left: 50%; bottom: 24px; z-index: 20; max-width: calc(100% - 32px);
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 20;
+  width: max-content; max-width: min(420px, calc(100% - 32px));
+  display: flex; flex-direction: column; gap: 2px;
   transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
-  padding: 10px 16px; border-radius: 999px; font-size: 13px;
-  background: var(--text); color: var(--bg); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  padding: 10px 14px; border-radius: 12px; border: 1px solid var(--accent);
+  background: var(--panel); color: var(--text); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   transition: opacity 0.2s, transform 0.2s;
 }
+.toast-head { font-size: 12px; color: var(--good); white-space: nowrap; }
+/* 긴 제목은 한 줄에서 자른다 */
+.toast-title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

@@ -215,15 +215,15 @@ export default function Home() {
     const head = at >= 0 ? setList.slice(0, at + 1) : [...setList, toSetItem(seedId, seed)];
     saveSet([...head, toSetItem(r.id, r)]);
     pickSeed(r.id, r);
-    showToast(`‘${r.title}’을(를) set에 추가했어요 · 이 곡 기준으로 추천 중`);
+    showToast(r.title);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  // 잠깐 떴다 사라지는 알림
+  // Set에 추가한 곡을 잠깐 알려주는 알림 (toast에는 곡 제목만 둔다)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function showToast(text: string) {
+  function showToast(title: string) {
     // 사라지는 동안에도 글자가 남아 있도록 글자와 보이기를 따로 둔다
-    setToast(text);
+    setToast(title);
     setToastOn(true);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToastOn(false), 3000);
@@ -403,7 +403,8 @@ export default function Home() {
           {/* 기준 곡의 BPM에 맞춰 뛰는 점. 기준 곡이 없으면 천천히 깜빡인다 */}
           <span
             className={`pulse ${seed?.bpm ? "beat" : ""}`}
-            style={seed?.bpm ? ({ "--beat": `${60 / seed.bpm}s` } as React.CSSProperties) : undefined}
+            // 매 박자는 너무 잦아서 두 박자에 한 번 뛴다
+            style={seed?.bpm ? ({ "--beat": `${120 / seed.bpm}s` } as React.CSSProperties) : undefined}
             title={seed?.bpm ? `${Math.round(seed.bpm)} BPM` : undefined}
             aria-hidden="true"
           />
@@ -687,7 +688,12 @@ export default function Home() {
       </footer>
 
       <div className={`toast ${toastOn ? "show" : ""}`} role="status" aria-live="polite">
-        {toast}
+        {toast && (
+          <>
+            <span className="toast-head">✓ Set에 추가했어요 · 다음 곡 찾는 중</span>
+            <span className="toast-title">{toast}</span>
+          </>
+        )}
       </div>
     </main>
   );
