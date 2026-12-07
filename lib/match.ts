@@ -208,3 +208,24 @@ const COVER_ARTIST = /\b(karaoke|tribute|string quartet|nightcore|lullab(y|ies)|
 export function isCoverVersion(title: string, artist: string): boolean {
   return COVER_TITLE.test(title) || COVER_SUFFIX.test(title) || COVER_ARTIST.test(artist);
 }
+
+/** "Kill Bill (feat. Doja Cat) - Remix" → "kill bill". 괄호와 " - " 뒤의 버전·피처링 표기를 뗀 제목. */
+export function baseTitle(title: string): string {
+  return title
+    .replace(/\s*[(\[][^)\]]*[)\]]/g, "")
+    .replace(/\s+-\s+.*$/, "")
+    .replace(/\s+(feat\.?|ft\.?|with)\s+.*$/i, "")
+    .trim()
+    .toLowerCase();
+}
+
+const artistNames = (artist: string) =>
+  artist.split(",").map((a) => a.trim().toLowerCase()).filter(Boolean);
+
+/** 제목(버전 표기 제외)이 같고 아티스트가 한 명이라도 겹치면 같은 곡으로 본다. */
+export function isSameSong(a: { title: string; artist: string }, b: { title: string; artist: string }): boolean {
+  const ta = baseTitle(a.title);
+  if (!ta || ta !== baseTitle(b.title)) return false;
+  const names = artistNames(b.artist);
+  return artistNames(a.artist).some((n) => names.includes(n));
+}

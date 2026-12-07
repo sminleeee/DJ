@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bpmMatch, camelot, isCoverVersion, keyScore, scoreSong, targetBpms } from "./match.ts";
+import { baseTitle, bpmMatch, camelot, isCoverVersion, isSameSong, keyScore, scoreSong, targetBpms } from "./match.ts";
 import type { Song } from "./types.ts";
 
 const song = (o: Partial<Song>): Song => ({
@@ -108,4 +108,16 @@ test("비트(그루브·에너지) 차이가 클수록 크게 감점", () => {
   const good = scoreSong(seed, song({ bpm: 93, danceability: 68, energy: 62 }), 3, true)!;
   const bad = scoreSong(seed, song({ bpm: 93, danceability: 45, energy: 30 }), 3, true)!;
   assert.ok(good.match - bad.match > 20);
+});
+
+test("버전만 다른 같은 곡 판별", () => {
+  assert.equal(baseTitle("Kill Bill (feat. Doja Cat)"), "kill bill");
+  assert.equal(baseTitle("Die For You (with Ariana Grande) - Remix"), "die for you");
+  assert.equal(baseTitle('All The Stars - From "Black Panther: The Album"'), "all the stars");
+  const seed = { title: "Kill Bill", artist: "SZA" };
+  assert.ok(isSameSong(seed, { title: "Kill Bill (feat. Doja Cat)", artist: "SZA, Doja Cat" }));
+  assert.ok(isSameSong(seed, { title: "Kill Bill - Remix", artist: "SZA" }));
+  // 제목이 같아도 아티스트가 다르면 다른 곡
+  assert.ok(!isSameSong(seed, { title: "Kill Bill", artist: "Shania Yan" }));
+  assert.ok(!isSameSong(seed, { title: "Snooze", artist: "SZA" }));
 });

@@ -1,4 +1,4 @@
-import { scoreSong, targetBpms } from "./match.ts";
+import { isSameSong, scoreSong, targetBpms } from "./match.ts";
 import { getSong, source, songsByTempo } from "./provider.ts";
 import { reccoCandidates, similarArtistSongs, withGenres } from "./recco.ts";
 import type { Recommendation, Song } from "./types.ts";
@@ -31,10 +31,8 @@ export async function recommend(
   let seed: Song = found;
   if (seed.bpm == null) throw new Error("이 곡은 BPM 정보가 없어 추천할 수 없습니다.");
 
-  const same = (s: Song) =>
-    s.id === seed.id ||
-    (s.title.toLowerCase() === seed.title.toLowerCase() &&
-      s.artist.toLowerCase() === seed.artist.toLowerCase());
+  // 기준 곡 자신과, 피처링·리믹스 등 버전만 다른 같은 곡은 추천에서 뺀다
+  const same = (s: Song) => s.id === seed.id || isSameSong(s, seed);
   const byId = new Map<string, Song>();
 
   if (source === "recco") {
@@ -85,12 +83,10 @@ export async function recommend(
   }
 
   // 같은 곡의 다른 버전(앨범·재발매)은 순위가 높은 하나만 남긴다
-  const seen = new Set<string>();
+  const kept: Recommendation[] = [];
   const results = ranked.filter((r) => {
-    const k = `${r.title.toLowerCase()}|${r.artist.toLowerCase()}`;
-    if (seen.has(k) || (r.isrc && seen.has(r.isrc))) return false;
-    seen.add(k);
-    if (r.isrc) seen.add(r.isrc);
+    if (kept.some((k) => (r.isrc && k.isrc === r.isrc) || isSameSong(k, r))) return false;
+    kept.push(r);
     return true;
   });
   // 2단계: 매칭 점수 상위 40곡으로 추린 뒤, 그 안에서만 인기도를 섞은 점수로 정렬한다
