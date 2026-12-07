@@ -203,7 +203,7 @@ export default function Home() {
 
       <footer>
         점수 = BPM 45% + 비트(박자·그루브) 20% + 장르 20% + 키 호환 15%.
-        {" "}BPM·키 데이터: <a href="https://getsongbpm.com" target="_blank" rel="noreferrer">GetSongBPM</a>
+        {" "}BPM·키 데이터: <a href="https://getsongbpm.com">GetSongBPM.com</a>
       </footer>
     </main>
   );
