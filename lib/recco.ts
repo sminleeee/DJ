@@ -8,11 +8,11 @@ const cache = new Map<string, { at: number; data: unknown }>();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// 무료 서비스에 부담을 주지 않도록 동시 요청을 4개로 제한한다.
+// 무료 서비스에 부담을 주지 않도록 동시 요청을 6개로 제한한다.
 let active = 0;
 const waiting: (() => void)[] = [];
 async function slot<T>(fn: () => Promise<T>): Promise<T> {
-  if (active >= 4) await new Promise<void>((r) => waiting.push(r));
+  if (active >= 6) await new Promise<void>((r) => waiting.push(r));
   active++;
   try {
     return await fn();
@@ -97,7 +97,7 @@ async function withFeatures(tracks: any[]): Promise<Song[]> {
   const chunks: any[][] = [];
   for (let i = 0; i < tracks.length; i += 40) chunks.push(tracks.slice(i, i + 40));
   const feats = new Map<string, any>();
-  const results = await pool(chunks, 4, (c) =>
+  const results = await pool(chunks, 6, (c) =>
     call(`/audio-features?ids=${c.map((t) => t.id).join(",")}`),
   );
   for (const r of results) for (const f of r?.content ?? []) feats.set(f.id, f);
@@ -123,10 +123,17 @@ export async function reccoSearch(q: string): Promise<Song[]> {
     const data = await call(`/track/search?searchText=${encodeURIComponent(q)}&size=20`);
     tracks = data?.content ?? [];
   }
-  return withFeatures(tracks);
+  const songs = await withFeatures(tracks);
+  for (const s of songs) songCache.set(s.id, s);
+  return songs;
 }
 
+// 검색 결과에서 고른 곡을 추천 때 다시 조회하지 않도록 기억해 둔다
+const songCache = new Map<string, Song>();
+
 export async function reccoSong(id: string): Promise<Song | null> {
+  const cached = songCache.get(id);
+  if (cached) return cached;
   const data = await call(`/track?ids=${encodeURIComponent(id)}`);
   const track = data?.content?.[0];
   return track ? (await withFeatures([track]))[0] : null;
@@ -135,20 +142,23 @@ export async function reccoSong(id: string): Promise<Song | null> {
 /**
  * 시드 곡과 비슷한 곡을 원하는 템포 근처에서 모은다.
  * 추천 API의 tempo 목표값은 실제 결과보다 낮게 나오는 경향이 있어(실측),
- * 목표를 1배·1.15배·1.3배로 나눠 여러 번 요청해 후보를 넓게 확보한다.
+ * 원하는 템포의 1.25배를 목표로 준다 (목표 120 → 실제 중앙값 약 94).
  * popularity 목표를 줘서 너무 생소한 곡만 나오지 않게 한다.
  */
 export async function reccoCandidates(seedId: string, wanted: number[]): Promise<Song[]> {
   const targets = new Set<number>();
-  for (const w of wanted) for (const m of [1, 1.15, 1.3]) targets.add(Math.round(w * m));
-  const lists = await pool([...targets], 4, (t) =>
+  for (const w of wanted) targets.add(Math.round(w * 1.25));
+  const lists = await pool([...targets], 6, (t) =>
     call(`/track/recommendation?size=100&seeds=${encodeURIComponent(seedId)}&tempo=${t}&popularity=70`),
   );
   if (!lists.length) throw new Error("ReccoBeats에서 추천 후보를 가져오지 못했습니다.");
   const byId = new Map<string, any>();
   for (const l of lists) for (const t of l?.content ?? []) byId.set(t.id, t);
-  return withFeatures([...byId.values()]);
+  return withFeatures(known([...byId.values()]));
 }
+
+/** 거의 알려지지 않은 곡(가라오케·무명 리믹스 등)은 BPM 조회 전에 걸러 호출 수를 줄인다. */
+const known = (tracks: any[]) => tracks.filter((t) => (t.popularity ?? 0) >= 15);
 
 /** Deezer 앨범 장르를 붙인다. ISRC가 없거나 조회에 실패한 곡은 그대로 둔다. */
 export async function withGenres<T extends Song>(songs: T[]): Promise<T[]> {
@@ -165,19 +175,21 @@ export async function withGenres<T extends Song>(songs: T[]): Promise<T[]> {
  */
 export async function similarArtistSongs(seed: Song): Promise<Song[]> {
   if (!seed.isrc) return [];
-  const names = await similarArtists(seed.isrc, 8).catch(() => []);
-  const lists = await pool(names, 4, async (name) => {
+  const names = await similarArtists(seed.isrc, 7).catch((): string[] => []);
+  const lists = await pool(names, 6, async (name) => {
+    // 시드 아티스트와 가장 비슷한 3팀은 100곡, 나머지는 50곡만 본다
+    const pageCount = names.indexOf(name) < 4 ? 2 : 1;
     const found = await call(`/artist/search?searchText=${encodeURIComponent(name)}&size=5`);
     const artist = (found?.content ?? []).find(
       (a: any) => String(a.name).toLowerCase() === name.toLowerCase(),
     );
     if (!artist) return [];
-    const pages = await pool([0, 1], 2, (p) =>
+    const pages = await pool(Array.from({ length: pageCount }, (_, i) => i), 2, (p) =>
       call(`/artist/${artist.id}/track?size=50&page=${p}`),
     );
     return pages.flatMap((p) => p?.content ?? []);
   });
   const byId = new Map<string, any>();
   for (const l of lists) for (const t of l) byId.set(t.id, t);
-  return (await withFeatures([...byId.values()])).map((s) => ({ ...s, related: true }));
+  return (await withFeatures(known([...byId.values()]))).map((s) => ({ ...s, related: true }));
 }

@@ -42,10 +42,14 @@ export async function recommend(
     const wanted = [seed.bpm, ...(octave ? [seed.bpm * 2, seed.bpm / 2] : [])].filter(
       (b) => b >= 40 && b <= 220,
     );
-    const [recs, similar] = await Promise.all([
-      reccoCandidates(seed.id, wanted),
+    // 시드 장르(화면 표시용)까지 한꺼번에 병렬로 가져온다
+    const [recs, similar, seeded] = await Promise.all([
+      reccoCandidates(seed.id, wanted).catch(() => []),
       similarArtistSongs(seed).catch(() => []),
+      withGenres([seed]),
     ]);
+    if (!recs.length && !similar.length) throw new Error("추천 후보를 가져오지 못했습니다.");
+    seed = seeded[0];
     // 같은 곡이 양쪽에 있으면 "비슷한 아티스트" 표시가 남도록 similar를 뒤에 넣는다
     for (const song of [...recs, ...similar]) if (!same(song)) byId.set(song.id, song);
   } else {
@@ -68,9 +72,6 @@ export async function recommend(
       .sort((a, b) => order(b) - order(a) || a.bpmDiff - b.bpmDiff);
 
   let ranked = rank([...byId.values()]).slice(0, 80);
-
-  // 시드의 장르는 화면 표시용으로 Deezer에서 가져온다
-  if (source === "recco") seed = (await withGenres([seed]))[0];
 
   // 템포 목록에는 키·박자 정보가 빠져 있을 수 있어 상위 후보만 상세 조회로 보강한다.
   if (source === "getsongbpm") {

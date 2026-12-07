@@ -16,7 +16,21 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function get(path: string): Promise<any> {
+// 같은 주소는 한 번만 요청한다 (예: 같은 곡을 장르 조회와 아티스트 조회가 함께 쓰는 경우)
+const inflight = new Map<string, Promise<any>>();
+function get(path: string): Promise<any> {
+  let p = inflight.get(path);
+  if (!p) {
+    p = fetchJson(path).catch((e) => {
+      inflight.delete(path);
+      throw e;
+    });
+    inflight.set(path, p);
+  }
+  return p;
+}
+
+async function fetchJson(path: string): Promise<any> {
   for (let attempt = 0; attempt < 4; attempt++) {
     const data = await slot(async () => {
       const res = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(10000) });

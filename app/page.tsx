@@ -130,7 +130,7 @@ export default function Home() {
       )}
 
       {seedId && !seed && loading && (
-        <p className="empty">비슷한 곡을 찾는 중… 처음 조회하는 곡은 10~30초 걸립니다.</p>
+        <p className="empty">비슷한 곡을 찾는 중… 처음 조회하는 곡은 10초쯤 걸립니다.</p>
       )}
 
       {seedId && seed && (
@@ -183,7 +183,7 @@ export default function Home() {
             )}
           </div>
 
-          <h2>추천 곡 {loading ? "찾는 중… (처음엔 10~30초 걸립니다)" : `${shown.length}곡`}</h2>
+          <h2>추천 곡 {loading ? "찾는 중… (처음엔 10초쯤 걸립니다)" : `${shown.length}곡`}</h2>
           {!loading && shown.length === 0 && (
             <p className="empty">조건에 맞는 곡이 없습니다. BPM 허용 범위를 넓혀 보세요.</p>
           )}
