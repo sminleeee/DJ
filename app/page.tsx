@@ -11,6 +11,28 @@ const REL_LABEL = { same: "", double: "×2 템포", half: "½ 템포" } as const
 
 const HISTORY_KEY = "dj-set-finder:history";
 const HISTORY_MAX = 8;
+const SET_KEY = "dj-set-finder:set";
+
+/** 세트 리스트의 한 곡. id는 추천 API에 그대로 넘길 수 있는 곡 번호다. */
+type SetItem = { id: string; title: string; artist: string; bpm: number | null; camelot: string | null; img?: string | null };
+
+const toSetItem = (id: string, s: Song): SetItem => ({
+  id,
+  title: s.title,
+  artist: s.artist,
+  bpm: s.bpm,
+  camelot: s.key ? camelot(s.key) : null,
+  img: s.img,
+});
+
+/** 복사용 텍스트: "1. SZA - Kill Bill (89 BPM, 8A)" */
+const setText = (list: SetItem[]) =>
+  list
+    .map((s, i) => {
+      const meta = [s.bpm && `${Math.round(s.bpm)} BPM`, s.camelot].filter(Boolean).join(", ");
+      return `${i + 1}. ${s.artist} - ${s.title}${meta ? ` (${meta})` : ""}`;
+    })
+    .join("\n");
 
 // 추천 진행 단계. 서버가 진행 상황을 알려주지 않아, 실측한 단계별 시간으로 어림해 보여준다.
 const STEPS = [
@@ -49,20 +71,6 @@ function Cover({ song, state, onPlay }: { song: Song; state?: PlayState; onPlay?
         {state === "playing" ? "❚❚" : state === "loading" ? "" : "▶"}
       </span>
     </button>
-  );
-}
-
-// 그루브(댄서빌리티)·에너지 막대. 기준 곡 값이 있으면 같은 막대 위에 세로선으로 표시한다.
-function Meter({ label, value, mark }: { label: string; value: number | null | undefined; mark?: number | null }) {
-  if (value == null) return null;
-  return (
-    <span className="meter" title={`${label} ${value}${mark != null ? ` (기준 곡 ${mark})` : ""}`}>
-      {label}
-      <span className="meter-track">
-        <span className="meter-fill" style={{ width: `${value}%` }} />
-        {mark != null && <span className="meter-mark" style={{ left: `${mark}%` }} />}
-      </span>
-    </span>
   );
 }
 
@@ -125,6 +133,13 @@ export default function Home() {
   const [source, setSource] = useState("");
   const [seedId, setSeedId] = useState<string | null>(null);
   const [seed, setSeed] = useState<Song | null>(null);
+  // 기준 곡을 고를 때 화면에 이미 보이던 곡 정보(커버를 그대로 쓰기 위함)
+  const [seedHint, setSeedHint] = useState<{ id: string; img?: string | null } | null>(null);
+
+  // 세트 리스트 (이 브라우저에만 저장)
+  const [setList, setSetList] = useState<SetItem[]>([]);
+  const [copied, setCopied] = useState(false);
+  const [copyText, setCopyText] = useState<string | null>(null);
   const [recs, setRecs] = useState<Recommendation[]>([]);
   const [tol, setTol] = useState(3);
   const [octave, setOctave] = useState(true);
@@ -154,15 +169,76 @@ export default function Home() {
     } catch {
       // 저장된 기록이 깨졌으면 무시한다
     }
+    try {
+      const saved = JSON.parse(localStorage.getItem(SET_KEY) ?? "[]");
+      if (Array.isArray(saved)) setSetList(saved.filter((x) => x && typeof x.id === "string" && typeof x.title === "string"));
+    } catch {
+      // 저장된 세트가 깨졌으면 무시한다
+    }
     return () => audio.current?.pause();
   }, []);
 
-  function saveHistory(list: string[]) {
-    setHistory(list);
+  function store(key: string, value: unknown) {
     try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+      localStorage.setItem(key, JSON.stringify(value));
     } catch {
       // 저장 공간을 쓸 수 없으면 이번 방문 동안만 기억한다
+    }
+  }
+
+  function saveHistory(list: string[]) {
+    setHistory(list);
+    store(HISTORY_KEY, list);
+  }
+
+  function saveSet(list: SetItem[]) {
+    setSetList(list);
+    store(SET_KEY, list);
+  }
+
+  function pickSeed(id: string, hint?: { img?: string | null }) {
+    setSeedHint({ id, img: hint?.img });
+    setSeedId(id);
+    setSeed(null);
+  }
+
+  /**
+   * 추천 곡으로 이어간다. 지금 기준 곡이 세트 중간의 곡이면 그 뒤는 새 곡으로 바뀌고,
+   * 세트에 없는 곡이면(새로 검색해 고른 곡) 세트 끝에 붙인 뒤 이어간다.
+   */
+  function continueWith(r: Recommendation) {
+    if (!seed || !seedId) return;
+    const at = setList.findIndex((s) => s.id === seedId);
+    const head = at >= 0 ? setList.slice(0, at + 1) : [...setList, toSetItem(seedId, seed)];
+    saveSet([...head, toSetItem(r.id, r)]);
+    pickSeed(r.id, r);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function copySet() {
+    const text = setText(setList);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      // 클립보드 API가 막힌 환경(앱 내 브라우저, http 등)에서는 예전 방식으로 복사해 본다
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      ok = document.execCommand("copy");
+      area.remove();
+    }
+    if (ok) {
+      setCopyText(null);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      // 그래도 안 되면 직접 선택해서 복사할 수 있게 보여준다
+      setCopyText(text);
     }
   }
 
@@ -270,9 +346,9 @@ export default function Home() {
     getJson(`/api/recommend?id=${encodeURIComponent(seedId)}&tol=${tol}&octave=${octave ? 1 : 0}`)
       .then((d) => {
         if (stale) return;
-        // 검색 결과에서 고른 곡은 검색 때 보인 커버(Spotify)를 그대로 쓴다
-        const picked = songs?.find((x) => x.id === seedId);
-        setSeed(picked?.img ? { ...d.seed, img: picked.img } : d.seed);
+        // 고를 때 보이던 커버(검색 결과의 Spotify 커버 등)를 그대로 쓴다
+        const img = seedHint?.id === seedId ? seedHint.img : undefined;
+        setSeed(img ? { ...d.seed, img } : d.seed);
         setRecs(d.results);
       })
       .catch((err) => !stale && setError(err.message))
@@ -304,6 +380,7 @@ export default function Home() {
     )
     .slice(0, 40);
   const analyzing = !!seedId?.startsWith("isrc:");
+  const inSet = new Set(setList.map((s) => s.id));
 
   return (
     <main>
@@ -381,6 +458,61 @@ export default function Home() {
 
       {error && <div className="notice error" style={{ marginTop: 16 }}>{error}</div>}
 
+      {setList.length > 0 && (
+        <section className="setlist" aria-label="세트 리스트">
+          <div className="setlist-head">
+            <h2>세트 리스트 {setList.length}곡</h2>
+            <div className="setlist-tools">
+              <button type="button" onClick={copySet}>{copied ? "복사됨 ✓" : "텍스트로 복사"}</button>
+              <button type="button" onClick={() => saveSet(setList.slice(0, -1))}>마지막 곡 빼기</button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm("세트 리스트를 모두 지울까요?")) saveSet([]);
+                }}
+              >
+                모두 지우기
+              </button>
+            </div>
+          </div>
+          <ol className="setlist-items">
+            {setList.map((s, i) => (
+              <li key={`${s.id}-${i}`}>
+                <button
+                  type="button"
+                  className={`set-item ${s.id === seedId ? "current" : ""}`}
+                  onClick={() => pickSeed(s.id, s)}
+                  title="이 곡을 기준 곡으로 보기"
+                >
+                  <span className="set-no">{i + 1}</span>
+                  <span className="set-text">
+                    <span className="set-title">{s.title}</span>
+                    <span className="set-meta">
+                      {s.artist}
+                      {s.bpm ? ` · ${Math.round(s.bpm)}` : ""}
+                      {s.camelot ? ` · ${s.camelot}` : ""}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {copyText && (
+            <div className="copy-fallback">
+              <p>자동 복사가 안 되는 환경이에요. 아래 텍스트를 선택해서 복사하세요.</p>
+              <textarea
+                readOnly
+                value={copyText}
+                rows={Math.min(copyText.split("\n").length, 10)}
+                onFocus={(e) => e.currentTarget.select()}
+                autoFocus
+              />
+              <button type="button" onClick={() => setCopyText(null)}>닫기</button>
+            </div>
+          )}
+        </section>
+      )}
+
       {!seedId && searching && (
         <>
           <h2>검색 중…</h2>
@@ -396,7 +528,7 @@ export default function Home() {
             {songs.map((s) => (
               <li key={s.id} className="row pickable">
                 <Cover song={s} {...playProps(s)} />
-                <button className="pick" onClick={() => setSeedId(s.id)}>
+                <button className="pick" onClick={() => pickSeed(s.id, s)}>
                   <div className="info">
                     <div className="title">{s.title}</div>
                     <div className="artist">{s.artist}</div>
@@ -435,10 +567,6 @@ export default function Home() {
                 {seed.key && <span className="tag">{seed.key} · {camelot(seed.key)}</span>}
                 {seed.timeSig && <span className="tag">{seed.timeSig}</span>}
                 {seed.genres.map((g) => <span className="tag" key={g}>{g}</span>)}
-              </div>
-              <div className="meters">
-                <Meter label="그루브" value={seed.danceability} />
-                <Meter label="에너지" value={seed.energy} />
               </div>
             </div>
             <button onClick={() => { setSeedId(null); setSeed(null); }}>다른 곡</button>
@@ -501,12 +629,17 @@ export default function Home() {
                         {r.genres.slice(0, 3).map((g) => <span className="tag" key={g}>{g}</span>)}
                         {r.popularity != null && <span className="tag">인기 {r.popularity}</span>}
                       </div>
-                      <div className="meters">
-                        <Meter label="그루브" value={r.danceability} mark={seed.danceability} />
-                        <Meter label="에너지" value={r.energy} mark={seed.energy} />
-                      </div>
                     </div>
-                    <a className="listen" href={listenUrl(r)} target="_blank" rel="noreferrer">전체 듣기 ↗</a>
+                    <div className="actions">
+                      {inSet.has(r.id) ? (
+                        <span className="in-set">세트에 있음</span>
+                      ) : (
+                        <button type="button" className="next" onClick={() => continueWith(r)}>
+                          이어서 →
+                        </button>
+                      )}
+                      <a className="listen" href={listenUrl(r)} target="_blank" rel="noreferrer">전체 듣기 ↗</a>
+                    </div>
                     <div className="score">
                       <b>{r.bpm}</b>
                       <span className={`diff ${offset.cls}`} title="기준 곡과의 BPM 차이">

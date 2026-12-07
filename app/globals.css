@@ -130,11 +130,59 @@ li.pickable:hover { border-color: var(--accent); }
 /* 기준 곡과의 차이 */
 .diff.good { color: var(--good); }
 .diff.far { color: #f0b35a; }
-.meters { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
-.meter { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dim); }
-.meter-track { position: relative; width: 64px; height: 6px; border-radius: 3px; background: var(--line); }
-.meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
-.meter-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
+
+/* 추천 곡 오른쪽: 이어서 / 전체 듣기 */
+.actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+button.next {
+  padding: 5px 10px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  border-color: var(--accent); color: var(--text);
+}
+button.next:hover { background: var(--accent); }
+.in-set { font-size: 12px; color: var(--dim); white-space: nowrap; }
+/* 좁은 화면에서는 버튼을 곡 정보 아래 한 줄로 내려 제목 칸을 넓힌다 */
+@media (max-width: 560px) {
+  .row:has(.actions) { flex-wrap: wrap; }
+  .row .score { order: 2; }
+  .actions {
+    order: 3; width: 100%; flex-direction: row; align-items: center; justify-content: flex-end;
+    gap: 12px; padding-top: 8px; border-top: 1px solid var(--line);
+  }
+}
+
+/* 세트 리스트 */
+.setlist {
+  margin-top: 20px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel);
+}
+.setlist-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.setlist-head h2 { margin: 0; }
+.setlist-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.setlist-tools button { padding: 5px 10px; font-size: 12px; }
+.setlist-items {
+  list-style: none; margin: 10px 0 0; padding: 0; display: flex; gap: 6px;
+  overflow-x: auto; scrollbar-width: thin;
+}
+.setlist-items li { flex: none; display: flex; align-items: center; gap: 6px; }
+.setlist-items li + li::before { content: "→"; color: var(--dim); font-size: 12px; }
+.set-item {
+  display: flex; align-items: center; gap: 8px; max-width: 220px; padding: 6px 10px; text-align: left;
+  background: var(--bg);
+}
+.set-item:hover { border-color: var(--accent); }
+.set-item.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.set-no { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.set-text { min-width: 0; display: flex; flex-direction: column; }
+.set-title, .set-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-title { font-size: 13px; font-weight: 600; }
+.set-meta { font-size: 11px; color: var(--dim); }
+.copy-fallback { margin-top: 10px; font-size: 12px; color: var(--dim); }
+.copy-fallback p { margin: 0 0 6px; }
+.copy-fallback textarea {
+  display: block; width: 100%; margin-bottom: 6px; padding: 8px; resize: vertical;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  font: 12px/1.5 ui-monospace, Consolas, monospace;
+}
+.copy-fallback button { padding: 5px 10px; font-size: 12px; }
 
 /* 기다리는 동안 */
 .progress {
