@@ -1,0 +1,210 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { camelot, genreFamilies } from "@/lib/match";
+import type { Recommendation, Song } from "@/lib/types";
+
+const FAMILY_LABEL: Record<string, string> = {
+  hiphop: "힙합", rnb: "R&B·소울", dance: "하우스·댄스", pop: "팝", afro: "아프로·라틴", rock: "록·인디",
+};
+const REL_LABEL = { same: "", double: "×2 템포", half: "½ 템포" } as const;
+
+async function getJson(url: string) {
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "요청에 실패했습니다.");
+  return data;
+}
+
+const listenUrl = (s: Song) =>
+  `https://www.youtube.com/results?search_query=${encodeURIComponent(`${s.artist} ${s.title}`)}`;
+
+export default function Home() {
+  const [q, setQ] = useState("");
+  const [songs, setSongs] = useState<Song[] | null>(null);
+  const [demo, setDemo] = useState(false);
+  const [seedId, setSeedId] = useState<string | null>(null);
+  const [seed, setSeed] = useState<Song | null>(null);
+  const [recs, setRecs] = useState<Recommendation[]>([]);
+  const [tol, setTol] = useState(3);
+  const [octave, setOctave] = useState(true);
+  const [family, setFamily] = useState("");
+  const [keyOnly, setKeyOnly] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    getJson("/api/search").then((d) => setDemo(d.demo)).catch(() => {});
+  }, []);
+
+  async function search(e: React.FormEvent) {
+    e.preventDefault();
+    if (!q.trim()) return;
+    setLoading(true);
+    setError("");
+    setSeedId(null);
+    setSeed(null);
+    try {
+      const d = await getJson(`/api/search?q=${encodeURIComponent(q.trim())}`);
+      setSongs(d.songs);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!seedId) return;
+    let stale = false;
+    setLoading(true);
+    setError("");
+    getJson(`/api/recommend?id=${encodeURIComponent(seedId)}&tol=${tol}&octave=${octave ? 1 : 0}`)
+      .then((d) => {
+        if (stale) return;
+        setSeed(d.seed);
+        setRecs(d.results);
+      })
+      .catch((err) => !stale && setError(err.message))
+      .finally(() => !stale && setLoading(false));
+    return () => {
+      stale = true;
+    };
+  }, [seedId, tol, octave]);
+
+  const families = useMemo(
+    () => [...new Set(recs.flatMap((r) => genreFamilies(r.genres)))],
+    [recs],
+  );
+  const shown = recs.filter(
+    (r) =>
+      (!family || genreFamilies(r.genres).includes(family)) && (!keyOnly || r.keyCompatible),
+  );
+
+  return (
+    <main>
+      <h1>DJ Set Finder</h1>
+      <p className="sub">곡을 고르면 BPM·비트·느낌이 비슷한, 이어 틀기 좋은 곡을 찾아줍니다.</p>
+
+      {demo && (
+        <div className="notice">
+          데모 모드: API 키가 없어 내장 샘플 곡(약 55곡, BPM은 대략값)으로 동작 중입니다.
+          <code> .env.local</code>에 <code>GETSONGBPM_API_KEY</code>를 넣으면 실제 DB를 검색합니다.
+          예: “Drake”, “SZA”, “Daft Punk”
+        </div>
+      )}
+
+      <form className="search" onSubmit={search}>
+        <input
+          type="text"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="곡 제목으로 검색"
+          aria-label="곡 검색"
+        />
+        <button className="primary" disabled={loading}>검색</button>
+      </form>
+
+      {error && <div className="notice error" style={{ marginTop: 16 }}>{error}</div>}
+
+      {!seedId && songs && (
+        <>
+          <h2>검색 결과 — 기준이 될 곡을 고르세요</h2>
+          {songs.length === 0 && <p className="empty">결과가 없습니다.</p>}
+          <ul>
+            {songs.map((s) => (
+              <li key={s.id}>
+                <button className="row" onClick={() => setSeedId(s.id)}>
+                  <div className="info">
+                    <div className="title">{s.title}</div>
+                    <div className="artist">{s.artist}</div>
+                  </div>
+                  {s.bpm && <span className="tag bpm">{s.bpm} BPM</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {seedId && seed && (
+        <>
+          <h2>기준 곡</h2>
+          <div className="row seed">
+            <div className="info">
+              <div className="title">{seed.title}</div>
+              <div className="artist">{seed.artist}</div>
+              <div className="tags">
+                <span className="tag bpm">{seed.bpm} BPM</span>
+                {seed.key && <span className="tag">{seed.key} · {camelot(seed.key)}</span>}
+                {seed.timeSig && <span className="tag">{seed.timeSig}</span>}
+                {seed.genres.map((g) => <span className="tag" key={g}>{g}</span>)}
+              </div>
+            </div>
+            <button onClick={() => { setSeedId(null); setSeed(null); }}>다른 곡</button>
+          </div>
+
+          <div className="controls">
+            <label>
+              BPM 허용 범위
+              <select value={tol} onChange={(e) => setTol(+e.target.value)}>
+                {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>±{n}</option>)}
+              </select>
+            </label>
+            <label>
+              <input type="checkbox" checked={octave} onChange={(e) => setOctave(e.target.checked)} />
+              두 배·절반 템포 포함
+            </label>
+            <label>
+              <input type="checkbox" checked={keyOnly} onChange={(e) => setKeyOnly(e.target.checked)} />
+              키가 어울리는 곡만
+            </label>
+            <label>
+              장르
+              <select value={family} onChange={(e) => setFamily(e.target.value)}>
+                <option value="">전체</option>
+                {families.map((f) => <option key={f} value={f}>{FAMILY_LABEL[f] ?? f}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <h2>추천 곡 {loading ? "불러오는 중…" : `${shown.length}곡`}</h2>
+          {!loading && shown.length === 0 && (
+            <p className="empty">조건에 맞는 곡이 없습니다. BPM 허용 범위를 넓혀 보세요.</p>
+          )}
+          <ul>
+            {shown.map((r) => (
+              <li className="row" key={r.id}>
+                <div className="info">
+                  <div className="title">{r.title}</div>
+                  <div className="artist">{r.artist}</div>
+                  <div className="tags">
+                    <span className="tag bpm">
+                      {r.bpm} BPM{REL_LABEL[r.relation] && ` · ${REL_LABEL[r.relation]}`}
+                    </span>
+                    {r.key && (
+                      <span className={`tag ${r.keyCompatible ? "ok" : ""}`}>
+                        {r.key} · {r.camelot}
+                      </span>
+                    )}
+                    {r.genres.slice(0, 3).map((g) => <span className="tag" key={g}>{g}</span>)}
+                  </div>
+                </div>
+                <a className="listen" href={listenUrl(r)} target="_blank" rel="noreferrer">듣기 ↗</a>
+                <div className="score">
+                  <b>{r.score}</b>
+                  <span>{r.bpmDiff === 0 ? "BPM 일치" : `BPM 차 ${r.bpmDiff}`}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <footer>
+        점수 = BPM 45% + 비트(박자·그루브) 20% + 장르 20% + 키 호환 15%.
+        {" "}BPM·키 데이터: <a href="https://getsongbpm.com" target="_blank" rel="noreferrer">GetSongBPM</a>
+      </footer>
+    </main>
+  );
+}

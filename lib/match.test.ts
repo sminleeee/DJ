@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { bpmMatch, camelot, keyScore, scoreSong, targetBpms } from "./match.ts";
+import type { Song } from "./types.ts";
+
+const song = (o: Partial<Song>): Song => ({
+  id: "x", title: "t", artist: "a", bpm: 100, key: null, timeSig: "4/4",
+  danceability: 70, genres: [], ...o,
+});
+
+test("60과 120은 두 배 관계로 일치", () => {
+  assert.deepEqual(bpmMatch(60, 120), { diff: 0, relation: "double" });
+  assert.deepEqual(bpmMatch(120, 60), { diff: 0, relation: "half" });
+  assert.equal(bpmMatch(60, 126).diff, 3);
+});
+
+test("조회 대상 BPM", () => {
+  const t = targetBpms(60, 3, true);
+  for (const b of [57, 60, 63, 114, 120, 126]) assert.ok(t.includes(b), String(b));
+  assert.ok(!t.includes(30)); // 40 미만 제외
+  assert.deepEqual(targetBpms(100, 3, false), [97, 98, 99, 100, 101, 102, 103]);
+});
+
+test("Camelot 변환과 호환", () => {
+  assert.equal(camelot("Am"), "8A");
+  assert.equal(camelot("C"), "8B");
+  assert.equal(camelot("C♯m"), "12A");
+  assert.equal(camelot("B♭"), "6B");
+  assert.equal(keyScore("Am", "Am"), 1);
+  assert.equal(keyScore("Am", "C"), 0.8);
+  assert.equal(keyScore("Am", "Em"), 0.8);
+  assert.equal(keyScore("Am", "F♯"), 0);
+});
+
+test("허용 범위 밖은 제외, 옥타브 끄면 두 배 제외", () => {
+  const seed = song({ bpm: 60 });
+  assert.equal(scoreSong(seed, song({ bpm: 64 }), 3, true), null);
+  assert.ok(scoreSong(seed, song({ bpm: 63 }), 3, true));
+  assert.equal(scoreSong(seed, song({ bpm: 120 }), 3, true)?.relation, "double");
+  assert.equal(scoreSong(seed, song({ bpm: 120 }), 3, false), null);
+});
+
+test("같은 BPM·장르·키가 더 높은 점수", () => {
+  const seed = song({ bpm: 93, key: "Am", genres: ["r&b"] });
+  const a = scoreSong(seed, song({ bpm: 93, key: "Am", genres: ["r&b"] }), 3, true)!;
+  const b = scoreSong(seed, song({ bpm: 96, key: "F♯", genres: ["rock"] }), 3, true)!;
+  assert.equal(a.score, 100);
+  assert.ok(a.score > b.score);
+});

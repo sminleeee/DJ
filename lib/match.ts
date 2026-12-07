@@ -1,0 +1,143 @@
+import type { BpmRelation, Recommendation, Song } from "./types.ts";
+
+// 가중치: BPM과 비트가 가장 중요, 장르·키는 "느낌" 보조.
+export const WEIGHTS = { bpm: 0.45, beat: 0.2, genre: 0.2, key: 0.15 };
+
+/** 시드 BPM 기준으로 조회해야 할 정수 BPM 목록 (±tol, 그리고 그 두 배/절반). */
+export function targetBpms(seed: number, tol: number, octave: boolean): number[] {
+  const out = new Set<number>();
+  const s = Math.round(seed);
+  for (let d = -tol; d <= tol; d++) {
+    out.add(s + d);
+    if (octave) {
+      // 두 배 템포에서는 허용 폭도 두 배가 되므로 그 사이 정수를 모두 포함
+      out.add(2 * (s + d));
+      if (d < tol) out.add(2 * (s + d) + 1);
+      out.add(Math.floor((s + d) / 2));
+      out.add(Math.ceil((s + d) / 2));
+    }
+  }
+  return [...out].filter((b) => b >= 40 && b <= 220).sort((a, b) => a - b);
+}
+
+/** 후보 템포가 시드와 같은/두 배/절반 중 어디에 가장 가까운지와, 시드 스케일로 환산한 차이. */
+export function bpmMatch(seed: number, cand: number): { diff: number; relation: BpmRelation } {
+  const opts: [BpmRelation, number][] = [
+    ["same", Math.abs(cand - seed)],
+    ["double", Math.abs(cand - seed * 2) / 2],
+    ["half", Math.abs(cand - seed / 2) * 2],
+  ];
+  opts.sort((a, b) => a[1] - b[1]);
+  return { relation: opts[0][0], diff: opts[0][1] };
+}
+
+const PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** "C♯m" → { n: 12, minor: true } (Camelot 12A) */
+export function parseKey(key: string | null): { n: number; minor: boolean } | null {
+  if (!key) return null;
+  const m = key.trim().match(/^([A-Ga-g])\s*([#♯b♭]?)\s*(m(?!aj)|min)?/);
+  if (!m) return null;
+  let pc = PC[m[1].toUpperCase()];
+  if (m[2] === "#" || m[2] === "♯") pc += 1;
+  if (m[2] === "b" || m[2] === "♭") pc += 11;
+  const minor = !!m[3];
+  const majorPc = (pc + (minor ? 3 : 0)) % 12;
+  return { n: ((majorPc * 7 + 7) % 12) + 1, minor };
+}
+
+export function camelot(key: string | null): string | null {
+  const k = parseKey(key);
+  return k ? `${k.n}${k.minor ? "A" : "B"}` : null;
+}
+
+/** 하모닉 믹싱 호환도 0–1. 정보가 없으면 중립값 0.5. */
+export function keyScore(a: string | null, b: string | null): number {
+  const x = parseKey(a);
+  const y = parseKey(b);
+  if (!x || !y) return 0.5;
+  const d = Math.min((x.n - y.n + 12) % 12, (y.n - x.n + 12) % 12);
+  if (d === 0) return x.minor === y.minor ? 1 : 0.8;
+  if (x.minor !== y.minor) return 0;
+  if (d === 1) return 0.8;
+  if (d === 2) return 0.4;
+  return 0;
+}
+
+const FAMILIES: Record<string, string[]> = {
+  hiphop: ["hip hop", "hip-hop", "hiphop", "rap", "trap", "drill", "crunk", "grime"],
+  rnb: ["r&b", "rnb", "soul", "funk", "new jack", "motown"],
+  dance: ["house", "edm", "dance", "electro", "techno", "disco", "garage", "trance", "drum", "dubstep"],
+  pop: ["pop"],
+  afro: ["afro", "dancehall", "reggae", "latin", "reggaeton", "amapiano"],
+  rock: ["rock", "metal", "punk", "indie", "alternative"],
+};
+
+export function genreFamilies(genres: string[]): string[] {
+  const out = new Set<string>();
+  for (const g of genres) {
+    const s = g.toLowerCase();
+    for (const [fam, words] of Object.entries(FAMILIES)) {
+      if (words.some((w) => s.includes(w))) out.add(fam);
+    }
+  }
+  return [...out];
+}
+
+export function genreScore(a: string[], b: string[]): number {
+  if (!a.length || !b.length) return 0.4;
+  const la = a.map((g) => g.toLowerCase());
+  const lb = b.map((g) => g.toLowerCase());
+  if (la.some((g) => lb.includes(g))) return 1;
+  const fb = genreFamilies(b);
+  if (genreFamilies(a).some((f) => fb.includes(f))) return 0.7;
+  return 0;
+}
+
+/** 비트 느낌: 박자표 일치 + 댄서빌리티(그루브) 근접도. */
+export function beatScore(seed: Song, cand: Song): number {
+  const sig =
+    seed.timeSig && cand.timeSig ? (seed.timeSig === cand.timeSig ? 1 : 0) : 0.5;
+  const dance =
+    seed.danceability != null && cand.danceability != null
+      ? Math.max(0, 1 - Math.abs(seed.danceability - cand.danceability) / 40)
+      : 0.5;
+  return 0.5 * sig + 0.5 * dance;
+}
+
+/** 허용 범위를 벗어나면 null. */
+export function scoreSong(
+  seed: Song,
+  cand: Song,
+  tol: number,
+  octave: boolean,
+): Recommendation | null {
+  if (seed.bpm == null || cand.bpm == null) return null;
+  const { diff, relation } = bpmMatch(seed.bpm, cand.bpm);
+  if (diff > tol + 1e-9) return null;
+  if (!octave && relation !== "same") return null;
+
+  // 차이 0 → 1.0, 허용 한계 → 0.4. 두 배/절반 관계는 약간 감점.
+  const bpm = (1 - 0.6 * (diff / Math.max(tol, 1))) * (relation === "same" ? 1 : 0.92);
+  const parts = {
+    bpm,
+    beat: beatScore(seed, cand),
+    genre: genreScore(seed.genres, cand.genres),
+    key: keyScore(seed.key, cand.key),
+  };
+  const score =
+    100 *
+    (WEIGHTS.bpm * parts.bpm +
+      WEIGHTS.beat * parts.beat +
+      WEIGHTS.genre * parts.genre +
+      WEIGHTS.key * parts.key);
+  return {
+    ...cand,
+    score: Math.round(score),
+    bpmDiff: Math.round(diff * 10) / 10,
+    relation,
+    camelot: camelot(cand.key),
+    keyCompatible: parts.key >= 0.8,
+    parts,
+  };
+}
