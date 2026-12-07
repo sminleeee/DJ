@@ -1,5 +1,7 @@
 // Deezer 공개 API (키 불필요): 곡 검색과 앨범 장르 조회에 사용.
 // IP당 5초에 50회 제한이 있어 동시 요청 수를 제한하고, 한도 초과 시 잠깐 쉬었다 재시도한다.
+import { MONTH, persisted } from "./persist.ts";
+
 const BASE = "https://api.deezer.com";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -16,18 +18,42 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-// 같은 주소는 한 번만 요청한다 (예: 같은 곡을 장르 조회와 아티스트 조회가 함께 쓰는 경우)
+// 같은 주소는 한 번만 요청한다 (예: 같은 곡을 장르 조회와 아티스트 조회가 함께 쓰는 경우).
+// 곡·앨범·아티스트 정보는 거의 바뀌지 않으므로 필요한 부분만 추려 한 달간 저장해 둔다.
 const inflight = new Map<string, Promise<any>>();
 function get(path: string): Promise<any> {
   let p = inflight.get(path);
   if (!p) {
-    p = fetchJson(path).catch((e) => {
-      inflight.delete(path);
-      throw e;
-    });
+    const stable = !path.startsWith("/search?limit=30");
+    p = (stable ? persisted(`deezer:v1:${path}`, MONTH, async () => slim(path, await fetchJson(path))) : fetchJson(path)).catch(
+      (e) => {
+        inflight.delete(path);
+        throw e;
+      },
+    );
     inflight.set(path, p);
   }
   return p;
+}
+
+/** 저장할 때는 이 앱이 쓰는 필드만 남긴다 (미리듣기 주소는 만료되므로 저장하지 않는다). */
+function slim(path: string, d: any): any {
+  if (!d) return d;
+  if (path.startsWith("/track/")) {
+    return {
+      id: d.id,
+      title: d.title,
+      link: d.link,
+      isrc: d.isrc,
+      artist: d.artist && { id: d.artist.id, name: d.artist.name },
+      album: d.album && { id: d.album.id, cover_medium: d.album.cover_medium },
+      contributors: (d.contributors ?? []).map((c: any) => ({ name: c.name })),
+    };
+  }
+  if (path.startsWith("/album/")) return { genres: { data: (d.genres?.data ?? []).map((g: any) => ({ name: g.name })) } };
+  if (path.startsWith("/artist/")) return { data: (d.data ?? []).map((a: any) => ({ name: a.name })) };
+  if (path.startsWith("/search")) return { data: (d.data ?? []).map((t: any) => ({ isrc: t.isrc, artist: { name: t.artist?.name } })) };
+  return d;
 }
 
 async function fetchJson(path: string): Promise<any> {
@@ -44,7 +70,8 @@ async function fetchJson(path: string): Promise<any> {
     if (data?.error) return null;
     return data;
   }
-  return null;
+  // 한도 초과가 계속되면 "없는 곡"으로 저장되지 않도록 실패로 알린다
+  throw new Error("Deezer 요청 한도 초과");
 }
 
 export interface Hit {
@@ -83,7 +110,8 @@ export async function searchTracks(q: string): Promise<Hit[]> {
 export async function trackByIsrc(
   isrc: string,
 ): Promise<{ title: string; artist: string; url: string | null; preview: string | null; img: string | null } | null> {
-  const t = await get(`/track/isrc:${encodeURIComponent(isrc)}`);
+  // 미리듣기 주소는 시간이 지나면 만료되므로 저장된 값을 쓰지 않고 새로 받는다
+  const t = await fetchJson(`/track/isrc:${encodeURIComponent(isrc)}`);
   if (!t?.id) return null;
   const names = (t.contributors ?? []).map((a: any) => String(a.name)).filter(Boolean);
   return {

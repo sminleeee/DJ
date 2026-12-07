@@ -1,6 +1,7 @@
 import { coverByIsrc, findIsrc, genresByIsrc, searchTracks, similarArtists, trackByIsrc, type Hit } from "./deezer.ts";
 import { listenedTogether } from "./listenbrainz.ts";
 import { isCoverVersion, isSameSong } from "./match.ts";
+import { persisted, WEEK } from "./persist.ts";
 import { analyzePreview } from "./preview.ts";
 import { spotifyEnabled, spotifySearch } from "./spotify.ts";
 import type { Song } from "./types.ts";
@@ -324,22 +325,37 @@ export async function withGenres<T extends Song>(songs: T[], maxWaitMs?: number)
 export async function similarArtistSongs(seed: Song): Promise<Song[]> {
   if (!seed.isrc) return [];
   const names = await similarArtists(seed.isrc, 12).catch((): string[] => []);
-  const lists = await pool(names, 6, async (name) => {
+  const lists = await pool(names, 6, (name) =>
     // 시드 아티스트와 가장 비슷한 3팀은 100곡, 나머지는 50곡만 본다
-    const pageCount = names.indexOf(name) < 4 ? 2 : 1;
+    artistSongs(name, names.indexOf(name) < 4 ? 2 : 1),
+  );
+  const byId = new Map<string, Song>();
+  for (const l of lists) for (const s of l) byId.set(s.id, s);
+  return [...byId.values()].map((s) => ({ ...s, related: true }));
+}
+
+/**
+ * 한 아티스트의 곡(BPM 등 특성 포함)을 가져온다. 아티스트 단위로 일주일간 저장해 두어서,
+ * 다른 기준 곡을 조회할 때 같은 아티스트가 겹치면 ReccoBeats에 다시 묻지 않는다.
+ */
+function artistSongs(name: string, pageCount: number): Promise<Song[]> {
+  return persisted(`recco:artist-songs:v1:${name.toLowerCase()}:${pageCount}`, WEEK, async () => {
     const found = await call(`/artist/search?searchText=${encodeURIComponent(name)}&size=5`);
     const artist = (found?.content ?? []).find(
       (a: any) => String(a.name).toLowerCase() === name.toLowerCase(),
     );
     if (!artist) return [];
-    const pages = await pool(Array.from({ length: pageCount }, (_, i) => i), 2, (p) =>
-      call(`/artist/${artist.id}/track?size=50&page=${p}`),
+    const pages = await Promise.all(
+      Array.from({ length: pageCount }, (_, p) => call(`/artist/${artist.id}/track?size=50&page=${p}`)),
     );
-    return pages.flatMap((p) => p?.content ?? []);
+    const tracks = known(pages.flatMap((p) => p?.content ?? []));
+    const songs = await withFeatures(tracks);
+    // 특성 조회가 일부 실패했으면(BPM 없는 곡이 많으면) 불완전한 결과가 저장되지 않게 실패로 처리한다
+    if (songs.length && songs.filter((s) => s.bpm == null).length > songs.length / 2) {
+      throw new Error(`ReccoBeats 특성 조회 실패: ${name}`);
+    }
+    return songs;
   });
-  const byId = new Map<string, any>();
-  for (const l of lists) for (const t of l) byId.set(t.id, t);
-  return (await withFeatures(known([...byId.values()]))).map((s) => ({ ...s, related: true }));
 }
 
 /**
