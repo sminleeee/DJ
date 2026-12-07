@@ -17,6 +17,33 @@ body {
 }
 main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
 h1 { margin: 0; font-size: 28px; letter-spacing: -0.5px; }
+
+/* 제목: "Set"만 강조하고, 옆의 점이 기준 곡 BPM에 맞춰 뛴다 */
+.brand h1 {
+  display: flex; align-items: center; gap: 12px;
+  font-size: 30px; font-weight: 800; letter-spacing: -1px; line-height: 1.1;
+}
+.brand h1 em { font-style: normal; color: var(--accent); }
+.brand .sub { margin: 6px 0 20px; font-size: 14px; }
+.pulse {
+  position: relative; flex: none; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--accent); animation: breathe 3s ease-in-out infinite;
+}
+.pulse.beat { animation: beat var(--beat, 0.5s) linear infinite; }
+.pulse.beat::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent);
+  animation: ring var(--beat, 0.5s) ease-out infinite;
+}
+@keyframes breathe { 0%, 100% { opacity: 0.35; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes beat {
+  0% { transform: scale(1.25); opacity: 1; }
+  25% { transform: scale(0.9); opacity: 0.7; }
+  100% { transform: scale(0.85); opacity: 0.5; }
+}
+@keyframes ring { from { transform: scale(1); opacity: 0.8; } to { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pulse, .pulse.beat, .pulse.beat::after { animation: none; }
+}
 h2 { font-size: 15px; color: var(--dim); font-weight: 600; margin: 28px 0 10px; }
 .sub { color: var(--dim); margin: 4px 0 20px; }
 .notice {
@@ -138,7 +165,19 @@ button.next {
   border-color: var(--accent); color: var(--text);
 }
 button.next:hover { background: var(--accent); }
-.in-set { font-size: 12px; color: var(--dim); white-space: nowrap; }
+.in-set { font-size: 12px; color: var(--good); white-space: nowrap; }
+
+/* 세트에 추가했을 때 잠깐 뜨는 알림 */
+.toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 20; max-width: calc(100% - 32px);
+  transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
+  padding: 10px 16px; border-radius: 999px; font-size: 13px;
+  background: var(--text); color: var(--bg); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.2s, transform 0.2s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 /* 좁은 화면에서는 버튼을 곡 정보 아래 한 줄로 내려 제목 칸을 넓힌다 */
 @media (max-width: 560px) {
   .row:has(.actions) { flex-wrap: wrap; }

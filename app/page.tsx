@@ -139,6 +139,8 @@ export default function Home() {
   // 세트 리스트 (이 브라우저에만 저장)
   const [setList, setSetList] = useState<SetItem[]>([]);
   const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [toastOn, setToastOn] = useState(false);
   const [copyText, setCopyText] = useState<string | null>(null);
   const [recs, setRecs] = useState<Recommendation[]>([]);
   const [tol, setTol] = useState(3);
@@ -203,8 +205,9 @@ export default function Home() {
   }
 
   /**
-   * 추천 곡으로 이어간다. 지금 기준 곡이 세트 중간의 곡이면 그 뒤는 새 곡으로 바뀌고,
-   * 세트에 없는 곡이면(새로 검색해 고른 곡) 세트 끝에 붙인 뒤 이어간다.
+   * 추천 곡을 세트에 추가하고, 그 곡을 기준으로 다음 곡을 찾는다.
+   * 지금 기준 곡이 세트 중간의 곡이면 그 뒤는 새 곡으로 바뀌고,
+   * 세트에 없는 곡이면(새로 검색해 고른 곡) 세트 끝에 붙인 뒤 추가한다.
    */
   function continueWith(r: Recommendation) {
     if (!seed || !seedId) return;
@@ -212,7 +215,18 @@ export default function Home() {
     const head = at >= 0 ? setList.slice(0, at + 1) : [...setList, toSetItem(seedId, seed)];
     saveSet([...head, toSetItem(r.id, r)]);
     pickSeed(r.id, r);
+    showToast(`‘${r.title}’을(를) set에 추가했어요 · 이 곡 기준으로 추천 중`);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // 잠깐 떴다 사라지는 알림
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function showToast(text: string) {
+    // 사라지는 동안에도 글자가 남아 있도록 글자와 보이기를 따로 둔다
+    setToast(text);
+    setToastOn(true);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToastOn(false), 3000);
   }
 
   async function copySet() {
@@ -384,8 +398,19 @@ export default function Home() {
 
   return (
     <main>
-      <h1>DJ Set Finder</h1>
-      <p className="sub">곡을 고르면 BPM·비트·느낌이 비슷한, 이어 틀기 좋은 곡을 찾아줍니다.</p>
+      <header className="brand">
+        <h1>
+          {/* 기준 곡의 BPM에 맞춰 뛰는 점. 기준 곡이 없으면 천천히 깜빡인다 */}
+          <span
+            className={`pulse ${seed?.bpm ? "beat" : ""}`}
+            style={seed?.bpm ? ({ "--beat": `${60 / seed.bpm}s` } as React.CSSProperties) : undefined}
+            title={seed?.bpm ? `${Math.round(seed.bpm)} BPM` : undefined}
+            aria-hidden="true"
+          />
+          <span>DJ <em>Set</em> Finder</span>
+        </h1>
+        <p className="sub">BPM·키·느낌이 맞는 다음 곡 찾기</p>
+      </header>
 
       {source === "demo" && (
         <div className="notice">
@@ -459,16 +484,16 @@ export default function Home() {
       {error && <div className="notice error" style={{ marginTop: 16 }}>{error}</div>}
 
       {setList.length > 0 && (
-        <section className="setlist" aria-label="세트 리스트">
+        <section className="setlist" aria-label="Set list">
           <div className="setlist-head">
-            <h2>세트 리스트 {setList.length}곡</h2>
+            <h2>Set list {setList.length}곡</h2>
             <div className="setlist-tools">
               <button type="button" onClick={copySet}>{copied ? "복사됨 ✓" : "텍스트로 복사"}</button>
               <button type="button" onClick={() => saveSet(setList.slice(0, -1))}>마지막 곡 빼기</button>
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm("세트 리스트를 모두 지울까요?")) saveSet([]);
+                  if (confirm("Set list를 모두 지울까요?")) saveSet([]);
                 }}
               >
                 모두 지우기
@@ -632,10 +657,10 @@ export default function Home() {
                     </div>
                     <div className="actions">
                       {inSet.has(r.id) ? (
-                        <span className="in-set">세트에 있음</span>
+                        <span className="in-set">✓ Set에 있음</span>
                       ) : (
                         <button type="button" className="next" onClick={() => continueWith(r)}>
-                          이어서 →
+                          + Set에 추가
                         </button>
                       )}
                       <a className="listen" href={listenUrl(r)} target="_blank" rel="noreferrer">전체 듣기 ↗</a>
@@ -660,6 +685,10 @@ export default function Home() {
         {" "}데이터: <a href="https://reccobeats.com">ReccoBeats</a> ·{" "}
         <a href="https://getsongbpm.com">GetSongBPM.com</a>
       </footer>
+
+      <div className={`toast ${toastOn ? "show" : ""}`} role="status" aria-live="polite">
+        {toast}
+      </div>
     </main>
   );
 }
