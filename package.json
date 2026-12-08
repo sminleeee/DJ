@@ -9,6 +9,7 @@
     "test": "node --test --experimental-strip-types lib/match.test.ts lib/tempo.test.ts"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "mpg123-decoder": "^1.0.3",
     "next": "^16.5.0",
     "react": "^19.3.1",

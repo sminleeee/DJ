@@ -41,6 +41,11 @@ const STEPS = [
   { at: 11, text: "점수 계산하고 정렬하는 중" },
 ];
 
+/** 누적 사용 기록(/stats)에 한 건을 남긴다. 실패해도 무시한다. */
+function track(kind: "visit" | "recommend" | "set_add") {
+  fetch("/api/stats", { method: "POST", body: JSON.stringify({ kind }), keepalive: true }).catch(() => {});
+}
+
 async function getJson(url: string) {
   const res = await fetch(url);
   const data = await res.json();
@@ -165,6 +170,15 @@ export default function Home() {
 
   useEffect(() => {
     getJson("/api/search").then((d) => setSource(d.source)).catch(() => {});
+    // 방문은 탭(세션)마다 한 번만 센다
+    try {
+      if (!sessionStorage.getItem("dj-set-finder:visited")) {
+        sessionStorage.setItem("dj-set-finder:visited", "1");
+        track("visit");
+      }
+    } catch {
+      track("visit");
+    }
     try {
       const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]");
       if (Array.isArray(saved)) setHistory(saved.filter((x) => typeof x === "string"));
@@ -199,6 +213,7 @@ export default function Home() {
   }
 
   function pickSeed(id: string, hint?: { img?: string | null }) {
+    track("recommend");
     setSeedHint({ id, img: hint?.img });
     setSeedId(id);
     setSeed(null);
@@ -211,6 +226,7 @@ export default function Home() {
    */
   function continueWith(r: Recommendation) {
     if (!seed || !seedId) return;
+    track("set_add");
     const at = setList.findIndex((s) => s.id === seedId);
     const head = at >= 0 ? setList.slice(0, at + 1) : [...setList, toSetItem(seedId, seed)];
     saveSet([...head, toSetItem(r.id, r)]);
