@@ -169,13 +169,20 @@ export const sharesArtist = (a: { artist: string }, b: { artist: string }) => {
 export const INSTRUMENTAL_MIN = 70;
 const isInstrumental = (s: Song) => (s.instrumental ?? 0) >= INSTRUMENTAL_MIN;
 
+/** 장르가 같다고 확인되지 않은 후보에 곱하는 값 */
+export const GENRE_NEIGHBOR_FACTOR = 0.85;
+export const GENRE_MISMATCH_FACTOR = 0.7;
+
 /**
- * 양쪽 장르를 다 아는데 다를 때 매칭 점수에 곱하는 값.
- * 인접 장르(R&B↔힙합 등)는 0.85, 전혀 다른 장르는 0.7. 비슷한 아티스트·함께 듣는 곡은 깎지 않는다.
+ * 기준 곡 장르를 알 때, 장르가 맞지 않거나 확인되지 않은 후보의 매칭 점수에 곱하는 값.
+ * 인접 장르(R&B↔힙합 등)와 장르를 모르는 곡은 0.85, 전혀 다른 장르는 0.7.
+ * 장르를 모르는 곡이 장르가 다르다고 확인된 곡보다 유리해지지 않게 하려는 것이다.
+ * 비슷한 아티스트·함께 듣는 곡은 깎지 않는다.
  */
-function genreMismatchFactor(seed: Song, cand: Song, feel: number): number {
-  if (cand.related || cand.together || !seed.genres.length || !cand.genres.length) return 1;
-  return feel >= 0.7 ? 1 : feel > 0 ? 0.85 : 0.7;
+export function genreMismatchFactor(seed: Song, cand: Song, feel: number): number {
+  if (cand.related || cand.together || !seed.genres.length) return 1;
+  if (!cand.genres.length) return GENRE_NEIGHBOR_FACTOR;
+  return feel >= 0.7 ? 1 : feel > 0 ? GENRE_NEIGHBOR_FACTOR : GENRE_MISMATCH_FACTOR;
 }
 
 export function scoreSong(

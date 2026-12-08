@@ -165,7 +165,14 @@ test("장르가 확인됐는데 다르면 전체 점수를 깎는다", () => {
   const same = scoreSong(seed, song({ genres: ["R&B"] }), 3, true)!;
   const near = scoreSong(seed, song({ genres: ["Rap/Hip Hop"] }), 3, true)!;
   const far = scoreSong(seed, song({ genres: ["Indian Music"] }), 3, true)!;
-  assert.ok(same.match > unknown.match && unknown.match > near.match && near.match > far.match);
+  assert.ok(same.match > near.match && near.match > far.match);
+  // 장르를 모르는 곡은 인접 장르와 같은 취급: 장르가 다르다고 확인된 곡보다 유리하지 않게
+  assert.ok(Math.abs(unknown.match - near.match) < 0.01, `${unknown.match} vs ${near.match}`);
+  assert.ok(unknown.match > far.match);
+  // 기준 곡 장르를 모르면 후보 장르를 몰라도 깎지 않는다
+  const noSeedGenre = song({});
+  const plain = scoreSong(noSeedGenre, song({}), 3, true)!;
+  assert.ok(plain.match > unknown.match);
   // 비슷한 아티스트의 곡은 장르가 달라도 깎지 않는다
   const related = scoreSong(seed, song({ genres: ["Rap/Hip Hop"], related: true }), 3, true)!;
   assert.ok(related.match > same.match - 0.01);

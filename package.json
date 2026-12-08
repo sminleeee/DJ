@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test --experimental-strip-types lib/match.test.ts lib/tempo.test.ts"
+    "test": "node --test --experimental-strip-types lib/match.test.ts lib/tempo.test.ts lib/itunes.test.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

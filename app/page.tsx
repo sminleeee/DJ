@@ -340,7 +340,9 @@ export default function Home() {
     try {
       let url: string;
       try {
-        ({ url } = await getJson(`/api/preview?isrc=${encodeURIComponent(s.isrc)}`));
+        ({ url } = await getJson(
+          `/api/preview?isrc=${encodeURIComponent(s.isrc)}&title=${encodeURIComponent(s.title)}&artist=${encodeURIComponent(s.artist)}`,
+        ));
       } catch {
         if (current()) markMissing();
         return;

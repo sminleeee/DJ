@@ -3,6 +3,7 @@ import { listenedTogether } from "./listenbrainz.ts";
 import { isCoverVersion, isSameSong } from "./match.ts";
 import { persisted, WEEK } from "./persist.ts";
 import { analyzePreview } from "./preview.ts";
+import { itunesInfo } from "./itunes.ts";
 import { spotifyEnabled, spotifySearch } from "./spotify.ts";
 import type { Song } from "./types.ts";
 
@@ -288,31 +289,56 @@ const original = (t: any) =>
 /** 무명 곡과 커버·가라오케 버전은 BPM 조회 전에 걸러 호출 수를 줄인다. */
 const known = (tracks: any[]) => tracks.filter((t) => (t.popularity ?? 0) >= 15 && original(t));
 
+/** 한 번의 추천에서 iTunes(예비 출처)를 부르는 최대 곡 수. iTunes 한도가 분당 약 20회다. */
+const ITUNES_PER_CALL = 10;
+
+/** Deezer에서 못 찾은 곡을 iTunes에서 찾는다. 이번 호출의 몫(budget)을 다 쓰면 찾지 않는다. */
+function itunesFallback(s: Song, budget: { left: number }) {
+  if (budget.left <= 0) return null;
+  budget.left--;
+  return itunesInfo(s.artist, s.title).catch(() => null);
+}
+
 /**
  * 앨범 커버가 없는 곡에 Deezer에서 찾은 커버를 붙인다 (ReccoBeats에는 이미지가 없다).
+ * Deezer에 없는 곡은 iTunes에서 찾는다.
  * 커버 때문에 추천이 늦어지지 않도록 4초 안에 못 찾은 곡은 커버 없이 둔다.
  */
 export async function withCovers<T extends Song>(songs: T[]): Promise<T[]> {
   const giveUp = new Promise<null>((r) => setTimeout(() => r(null), 4000));
+  const budget = { left: ITUNES_PER_CALL };
+  const find = async (s: T) => {
+    const img = s.isrc ? await coverByIsrc(s.isrc) : null;
+    return img ?? (await itunesFallback(s, budget))?.img ?? null;
+  };
   return Promise.all(
     songs.map(async (s) => {
-      if (s.img || !s.isrc) return s;
-      const img = await Promise.race([coverByIsrc(s.isrc), giveUp]);
+      if (s.img) return s;
+      const img = await Promise.race([find(s), giveUp]);
       return img ? { ...s, img } : s;
     }),
   );
 }
 
-/** Deezer 앨범 장르를 붙인다. ISRC가 없거나 조회에 실패한 곡은 그대로 둔다. */
+/**
+ * Deezer 앨범 장르를 붙인다. Deezer에 없거나 장르가 비어 있는 곡은 iTunes 장르를 쓴다.
+ * 그래도 못 찾은 곡은 그대로(장르 모름) 둔다.
+ */
 export async function withGenres<T extends Song>(songs: T[], maxWaitMs?: number): Promise<T[]> {
   // 여러 곡을 한꺼번에 볼 때는 정해진 시간 안에 못 찾은 곡을 장르 없이 둔다
   const giveUp = maxWaitMs
     ? new Promise<string[]>((r) => setTimeout(() => r([]), maxWaitMs))
     : null;
+  const budget = { left: ITUNES_PER_CALL };
+  const find = async (s: T): Promise<string[]> => {
+    const deezer = s.isrc ? await genresByIsrc(s.isrc) : [];
+    if (deezer.length) return deezer;
+    return (await itunesFallback(s, budget))?.genres ?? [];
+  };
   return Promise.all(
     songs.map(async (s) => {
-      if (!s.isrc || s.genres.length) return s;
-      const genres = await (giveUp ? Promise.race([genresByIsrc(s.isrc), giveUp]) : genresByIsrc(s.isrc));
+      if (s.genres.length) return s;
+      const genres = await (giveUp ? Promise.race([find(s), giveUp]) : find(s));
       return genres.length ? { ...s, genres } : s;
     }),
   );
